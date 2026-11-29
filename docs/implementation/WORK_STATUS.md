@@ -19,7 +19,7 @@ RQ-87 · T-324. Windows Host 권한, 작업별 플러그인 컨텍스트, Monito
 
 ## 2026-11-29 · 플러그인 자동 기동과 Windows 대시보드 접속 전달
 
-RQ-86 · T-323 · REG-0142. 직전 공식본 `190e350`을 기준으로 새 복사본 `bf1f7d2`의 릴리스와 변경 경로를 검증했다. [회사 전달 안내](../../deliveries/company-handoff-bf1f7d2/00_START_HERE.md) · [통합 시험 기록](../testing/runs/20261129-port020-release.md).
+RQ-86 · T-323 · REG-0142. 직전 공식본 `190e350`을 기준으로 새 복사본 `bf1f7d2`의 릴리스와 변경 경로를 검증했다. [회사 전달 안내](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/a75fff27dbeae987f83c8563775249d775fccfd8/deliveries/company-handoff-bf1f7d2/00_START_HERE.md) · [통합 시험 기록](../testing/runs/20261129-port020-release.md).
 
 ## 2026-11-29 · Windows 찾아보기와 TC 폴더 변경
 

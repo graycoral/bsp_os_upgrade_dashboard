@@ -13,7 +13,7 @@
 
 ## 적용과 데이터 복원
 
-유휴 상태에서 기존 설치 폴더, 프로필과 runtime을 보관한다. 기존 전달본은 [전달 목록](../../deliveries/README.md)에서 확인한다. 이 문서는 원본 변경의 이식 안내이며 회사 설치 커밋과 현지 경로는 회사 APPLIED.md에 기록한다.
+유휴 상태에서 기존 설치 폴더, 프로필과 runtime을 보관한다. 기존 전달본은 [회사 전달 안내](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/main/deliveries/company-handoff-current/00_START_HERE.md)에서 확인한다. 이 문서는 원본 변경의 이식 안내이며 회사 설치 커밋과 현지 경로는 회사 APPLIED.md에 기록한다.
 
 - 기존 오류 DB를 열면 `connector-registry.db`에 단일 행 `error_stream` 테이블을 추가한다. 이전 이벤트와 seq를 유지한다. 이력 초기화는 새 epoch를 발급한다. 정수 커서만 전송하는 구버전은 숫자가 역전된 경우 복구한다. 같은 DB 백업에서 복원한 뒤 번호가 다시 진행한 경우 운영자는 보관했던 커서를 초기화하고 event_id로 중복을 제거한다.
 - 개인 모드의 Linux runtime은 `flash-preview.json`과 같은 이름의 `.lock`을 공유한다. 호출 폴더나 프로젝트가 달라져도 실행은 같은 기록과 대조한다. TC 루트의 절대 경로도 입력에 포함된다. 접수 전 서로 다른 미리보기가 겹치면 최신 화면의 `--preview-revision`을 지정한다. 정상 접수 후 다음 빌드는 단일 미리보기로 실행할 수 있다. 응답을 확인하지 못한 경우 미리보기를 소비하지 않는다.

@@ -15,21 +15,7 @@ TC 경로 실행·보드 ADB 전송·실패 로그 전달은 [PORT-019](PORT-019
 
 추가 기능은 이 저장소의 [회사 플러그인 연동 요청서](../agents/BSP_UPGRADE_PLUGIN_REQUEST.md)에 먼저 제안한다. 제안에는 사용자가 언제 무엇을 보게 되는지, 호출 주체와 입출력, 재사용할 기능, 새로 연결할 부분, 실패 시 동작과 인수 예시를 적는다. 회사 플러그인 담당자는 현지 코드에서 적용 위치를 정하고 채택한 기능을 구현·검증한다. 실제 적용 범위와 회사 커밋·시험 결과는 회사 `APPLIED.md`에 기록한다. 공통 Monitor나 GUI Test 서비스도 변경해야 하면 해당 저장소가 맡을 변경을 같은 제안에 명시한다.
 
-현재 회사 전달본은 PORT-021 `c02d60e`이다. [복사 폴더·전후 해시·인수 안내](../../deliveries/company-handoff-c02d60e/00_START_HERE.md)를 따른다. 직전 전달본은 `d47286a`이다. [복사할 폴더와 인수 절차](../../deliveries/company-handoff-d47286a/00_START_HERE.md)를 따른다. 복사본의 버전은 패키지에 포함된 `agent-monitor/AGENT_MONITOR_SOURCE.json`의 `source_head`와 상위 전달 폴더의 `00_START_HERE.md`에서 확인한다. PORT-020 최초 전달본 `bf1f7d2`의 [복사 위치와 회사 활성화 훅 적용 절차](../../deliveries/company-handoff-bf1f7d2/00_START_HERE.md)를 따른다.
-
-직전 공식본인 찾아보기·TC 목록 갱신 전달본은 `190e350`이다. [패키지와 인수 절차](../../deliveries/company-handoff-190e350/00_START_HERE.md)를 따른다.
-
-이전 공식 회사 전달본은 `7691c0e`이다. [복사 위치와 검증값](../../deliveries/company-handoff-7691c0e/00_START_HERE.md)과 [동작 변경 목록](../../deliveries/company-handoff-7691c0e/BEHAVIOR_CHANGES.json)을 확인한다. 이 릴리스는 PORT-018, PORT-017, PORT-014의 모듈 TC 연결 판정 보완을 포함한다. 직전 전달본 `6e65521`은 [복구용 폴더](../../deliveries/company-handoff-6e65521/00_START_HERE.md)에 있다.
-
-## 이전 PORT-016 전달본 복사 위치
-
-[GitHub main의 PORT-016 회사 전달 폴더](https://github.com/graycoral/bsp_os_upgrade_dashboard/tree/main/deliveries/company-handoff-14634ed) · [복사 절차와 manifest SHA-256](../../deliveries/company-handoff-14634ed/00_START_HERE.md)
-
-1. 원본 체크아웃에서 `deliveries/company-handoff-14634ed/bsp-plugin-copy-ready-20261123-14634ed/` 폴더 전체를 복사한다. 패키지 루트에서 `python3 -IB plugin.py verify . --pristine`을 실행한다.
-2. 회사 플러그인 Git의 기존 패키지 위치를 04에서 확인해 `COMPANY_PORT_PLAN.md`에 기록하고 05의 승인 범위에서 교체한다. 운영 설정·DB·진행 중 작업의 runtime은 유지한다.
-3. [PORT-016](PORT-016.md)의 퓨징 입력 매핑과 [이전 버전 대비 파일 차이](../../deliveries/company-handoff-14634ed/MANIFEST_DELTA.tsv)를 확인한다. 이 전달본에는 [PORT-015](PORT-015.md)의 SSH 프로필도 포함한다.
-
-이전 `8abe926` 고정본은 [복구용 전달 폴더](../../deliveries/company-handoff-8abe926/00_START_HERE.md)와 [기존 전달본 ZIP](https://codeload.github.com/graycoral/bsp_os_upgrade_dashboard/zip/1fa1a5abc06b327ef7f146776e654e037a948110)에 보존한다.
+현재 회사 전달본은 PORT-022다. [복사 위치·검증값·복구 절차](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/main/deliveries/company-handoff-current/00_START_HERE.md)에서 Linux 플러그인, Windows 커넥터와 독립 복구 스크립트의 적용 위치를 확인한다. 이전 전달본은 [전환 전 전달 목록](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/a75fff27dbeae987f83c8563775249d775fccfd8/deliveries/README.md)에서 고정 버전별로 확인한다.
 
 회사 Bedrock 세션은 [04 Opus 사전 분석](company/04_CLAUDE_OPUS_COMPANY_ASSESSMENT.md) → [05 Sonnet 승인 범위 이식](company/05_CLAUDE_SONNET_COMPANY_PORT.md) → [06 Opus 독립 리뷰](company/06_CLAUDE_OPUS_FINAL_REVIEW.md) 순서로 각각 새로 연다.
 

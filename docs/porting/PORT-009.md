@@ -1,6 +1,6 @@
 # PORT-009 · 보드 커넥터 GUI와 공통 연결/콘솔
 
-찾아보기와 TC 경로 갱신의 원본 고정 커밋은 `190e3505a007e060cbfcf984d1f376ecede4a3c1`이다. [복사 위치와 검증값](../../deliveries/company-handoff-190e350/00_START_HERE.md).
+찾아보기와 TC 경로 갱신의 원본 고정 커밋은 `190e3505a007e060cbfcf984d1f376ecede4a3c1`이다. [복사 위치와 검증값](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/a75fff27dbeae987f83c8563775249d775fccfd8/deliveries/company-handoff-190e350/00_START_HERE.md).
 
 
 ## 브라우저 파일 선택과 TC 경로 확인

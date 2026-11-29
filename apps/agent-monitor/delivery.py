@@ -14,7 +14,11 @@ ROOTS = ('backend','scripts','apps/web','apps/gui-test','apps/board-connector','
          'packaging','packages','workflow_diagram','config/examples','contracts','examples','tests')
 TOP = ('requirements.lock','pyproject.toml','run.sh','board-connector.bat','board-connector.cmd','README.md','AGENTS.md','CLAUDE.md')
 PORTING_EVIDENCE = ('docs/testing/runs/20261129-monitor-activation.md',
-                    'docs/testing/runs/20261129-multi-plugin-ownership.md')
+                    'docs/testing/runs/20261129-multi-plugin-ownership.md',
+                    'docs/testing/runs/20261129-plugin-input-guards.md',
+                    'docs/testing/runs/20261129-branch-integration.md',
+                    'docs/testing/runs/20261129-preview-followup.md')
+RECOVERY_SCRIPT = 'deliveries/connector-recovery/stop-board-connector.py'
 EXCLUDE = {'node_modules','.venv','__pycache__','.pytest_cache','.git','dist','static','playwright-report','test-results','runtime','.runtime','.local-reports','logs','log','.ssh','credentials','secrets','.build','.cache','.mypy_cache','.ruff_cache','.tox','.nox','.omo','.opencode','.codex'}
 UI_ROOTS = ('apps/web/dist', 'apps/gui-test/static')
 REQUIRED = ('backend/api/main.py', 'backend/worker/main.py', 'scripts/setup_runtime.py',
@@ -107,7 +111,7 @@ def source_files(source, include_ui=True):
         return {name:(source/relative(name)).read_bytes() for name in value['files']
                 if include_ui or not name.startswith(('apps/web/dist/','apps/gui-test/static/'))}
     names = {name for name in TOP if (source / name).is_file()}
-    names.update(name for name in PORTING_EVIDENCE if (source / name).is_file() and not (source / name).is_symlink())
+    names.update(name for name in (*PORTING_EVIDENCE, RECOVERY_SCRIPT) if (source / name).is_file() and not (source / name).is_symlink())
     for root in ROOTS:
         folder = source / root
         if not folder.is_dir(): continue

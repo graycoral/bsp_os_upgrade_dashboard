@@ -9,7 +9,7 @@
 | 원본 비교 범위 | `ba31de7aff550a220d890b1725a56645c9e47b97` → `161680977a2e7d7a581550d7acb5c6bcbb6a84ed`. [고정 변경 내역](https://github.com/graycoral/bsp_os_upgrade_dashboard/commit/161680977a2e7d7a581550d7acb5c6bcbb6a84ed) |
 | 선행 기능 | [PORT-011](PORT-011.md)의 복사형 CLI와 [PORT-013](PORT-013.md)의 SSH 직결 Host·소스 스냅샷·실패 분석. 회사에서 prepare/send를 사용하면 [PORT-017](PORT-017.md)의 멱등 재접수도 보존한다. |
 | 요구사항·검증 | RQ-78/79/81, T-321/322, REG-0139/0140. 원본 코드 게시와 로컬 검증 완료. 회사 적용 상태 UNKNOWN, 실장비 인수 NOT_RUN. |
-| 전달 기준 | [PORT-019 전용 복사 폴더와 검증값](../../deliveries/company-handoff-1616809/00_START_HERE.md). 비교 기준은 PORT-018 `7691c0e`이며, 후속 버전을 포함한 최신 회사 전달본은 [전달 목록](../../deliveries/README.md)에서 확인한다. |
+| 전달 기준 | [PORT-019 전용 복사 폴더와 검증값](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/a75fff27dbeae987f83c8563775249d775fccfd8/deliveries/company-handoff-1616809/00_START_HERE.md). 비교 기준은 PORT-018 `7691c0e`이며, 후속 버전을 포함한 최신 회사 전달본은 [전달 목록](../../deliveries/README.md)에서 확인한다. |
 
 ## 어디에 적용하는가
 

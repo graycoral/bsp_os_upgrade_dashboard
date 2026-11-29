@@ -1,6 +1,6 @@
 # PORT-011 · 플러그인 사용자 명령과 연결·설정 동기화
 
-공유 작업을 지원하는 최신 회사 복사본은 [PORT-021 전달 폴더](../../deliveries/company-handoff-c02d60e/00_START_HERE.md)에 있다.
+공유 작업과 개인 퓨징 보호를 포함한 최신 복사본은 [회사 전달 안내](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/main/deliveries/company-handoff-current/00_START_HERE.md)에서 확인한다.
 
 ## 현재 유효 기준
 

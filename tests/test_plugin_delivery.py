@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import zipfile
 
 import pytest
 
@@ -35,7 +36,11 @@ def test_entire_plugin_copy_contains_matching_gui_artifact_and_can_reexport_with
     port = 'docs/porting/PORT-020.md'
     evidence = 'docs/testing/runs/20261129-monitor-activation.md'
     assert f'(agent-monitor/{port})' in readme
-    for path in (port, evidence, 'backend/gui_test/core/connector_port.py'):
+    for path in (port, evidence, 'backend/gui_test/core/connector_port.py',
+                 'deliveries/connector-recovery/stop-board-connector.py',
+                 'docs/testing/runs/20261129-plugin-input-guards.md',
+                 'docs/testing/runs/20261129-branch-integration.md',
+                 'docs/testing/runs/20261129-preview-followup.md'):
         assert (win_dir / path).read_bytes() == (ROOT / path).read_bytes()
         assert f'agent-monitor/{path}' in manifest['files']
     for required in delivery.REQUIRED:
@@ -234,15 +239,27 @@ def test_monitor_passes_first_run_custom_runtime_from_status_to_start(delivery, 
 
 
 def test_verify_previous_company_package_and_current_monitor_dependencies(delivery, tmp_path):
-    prior_dir = ROOT / 'deliveries/company-handoff-7691c0e'
-    current_dir = ROOT / 'deliveries/company-handoff-190e350'
-    # Published artifacts are present in the checkout. Exported plugins omit other releases.
+    releases = ROOT / 'deliveries'
+    prior_dir = releases / 'company-handoff-7691c0e'
+    current_dir = releases / 'company-handoff-190e350'
+    activation_dir = releases / 'company-handoff-bf1f7d2'
+    if not current_dir.exists() and (ROOT / '.git').exists():
+        # Recover historical fixtures from a full checkout. Exported plugins and
+        # shallow checkouts still exercise the dependency check below.
+        revision = 'a75fff27dbeae987f83c8563775249d775fccfd8'
+        if subprocess.run(['git', 'cat-file', '-e', revision], cwd=ROOT, capture_output=True).returncode == 0:
+            dirs = [path.relative_to(ROOT) for path in (prior_dir, current_dir, activation_dir)]
+            archive = tmp_path / 'historical-packages.zip'
+            subprocess.run(['git', 'archive', '--format=zip', '-o', archive, revision, '--', *dirs],
+                           cwd=ROOT, check=True)
+            with zipfile.ZipFile(archive) as snapshot:
+                snapshot.extractall(tmp_path)
+            prior_dir, current_dir, activation_dir = [tmp_path / name for name in dirs]
     if current_dir.is_dir():
         prior, = prior_dir.glob('bsp-plugin-*')
         current, = current_dir.glob('bsp-plugin-*')
         digest = '7307f2b3ada566a2ffec37f63f21a091f25ef2268a545328011c9319db72d74b'
         assert delivery.verify_evidence(prior, current, current_dir, digest)['state'] == 'VERIFIED'
-        activation_dir = ROOT / 'deliveries/company-handoff-bf1f7d2'
         activation, = activation_dir.glob('bsp-plugin-*')
         digest = 'ae0aea51985912e647af0d741705073d637cbfe47e6f8c9bfbd80ee6e0176515'
         assert delivery.verify_evidence(current, activation, activation_dir, digest)['state'] == 'VERIFIED'

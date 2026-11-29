@@ -106,6 +106,9 @@ approved home, runtime and Monitor port before opening the dashboard. See
 [PORT-020](agent-monitor/docs/porting/PORT-020.md) for activation and Windows forwarding.
 For shared Linux installations and task-specific Monitor access, follow
 [PORT-021](agent-monitor/docs/porting/PORT-021.md). See [PORT-022](agent-monitor/docs/porting/PORT-022.md) for personal flash preview revisions, protected emergency stop and error polling.
+For Windows, copy the [standalone recovery script](agent-monitor/deliveries/connector-recovery/stop-board-connector.py)
+when updating the Host. The [PORT-022 test record](agent-monitor/docs/testing/runs/20261129-preview-followup.md)
+lists the local regression and independent review results.
 For manual observation, run `python3 plugin.py --home HOME --project KEY connect --watch --json`.
 For opt-in automatic observation, register `agent-monitor/examples/activate-connector-watch.sh`
 with the company's child-process supervisor. Pass the same global options. Start it asynchronously

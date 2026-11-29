@@ -23,4 +23,4 @@ RQ-53 · D-56 · T-319 · REG-0122. 기준 커밋 `de275e3`, macOS arm64, Python
 
 ## 회사 전달본 검증
 
-원본 수정 커밋 `6e65521219d8437d97df006f5e5366f823b23937`의 깨끗한 체크아웃에서 관련 시험 147건을 재실행했다. 패키지 안에서 T-319 세 사례를 다시 실행하고 전후 `verify --pristine` 및 이전 전달본 기준 `verify-evidence`를 통과했다. [복사 위치·release ID·해시](../../../deliveries/company-handoff-6e65521/00_START_HERE.md)와 [변경된 7개 경로](../../../deliveries/company-handoff-6e65521/MANIFEST_DELTA.tsv)를 제공한다. 로컬 로그는 `.local-reports/20261124-delivery-6e65521-bdzWd0/`에 있다.
+원본 수정 커밋 `6e65521219d8437d97df006f5e5366f823b23937`의 깨끗한 체크아웃에서 관련 시험 147건을 재실행했다. 패키지 안에서 T-319 세 사례를 다시 실행하고 전후 `verify --pristine` 및 이전 전달본 기준 `verify-evidence`를 통과했다. [복사 위치·release ID·해시](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/a75fff27dbeae987f83c8563775249d775fccfd8/deliveries/company-handoff-6e65521/00_START_HERE.md)와 [변경된 7개 경로](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/a75fff27dbeae987f83c8563775249d775fccfd8/deliveries/company-handoff-6e65521/MANIFEST_DELTA.tsv)를 제공한다. 로컬 로그는 `.local-reports/20261124-delivery-6e65521-bdzWd0/`에 있다.

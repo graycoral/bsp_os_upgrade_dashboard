@@ -40,7 +40,7 @@ BSP_REPRO_T308=1 python scripts/test_connector_browser.py --grep T-308
 
 - `921a57f21af130daa28d649c445f3177b0a27d9f` 기준 격리 체크아웃에서도 모의 브라우저 재현 시험 4건이 같은 안내 누락으로 실패했다. 기본 실행에 `--grep T-308`만 지정하면 4건을 건너뛴다. 로그 `browser-repro.log`, `browser-default.log`.
 - [보드 커넥터 사용 가이드](../../gui_test/TEST_BOARD_CONNECTOR_GUI.md), [PORT-009](../../porting/PORT-009.md), [PORT-013](../../porting/PORT-013.md)에 사용 방법과 현지 확인 범위를 기록했다. `export --without-ui`로 새 전달 폴더를 생성해 `verify --pristine`과 위 세 문서의 원본 바이트 및 manifest 해시 일치를 확인했다.
-- [현재 회사 전달본의 시작 안내](../../../deliveries/company-handoff-7691c0e/00_START_HERE.md)에서 추가 인수 절차를 연결했다. 고정 패키지 `7691c0e`의 `verify --pristine` 및 `verify-evidence`가 통과했다. 게시 변경은 원본 재현 시험과 안내 문서에 해당한다. 실환경 인수 상태는 미실행이다.
+- [현재 회사 전달본의 시작 안내](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/a75fff27dbeae987f83c8563775249d775fccfd8/deliveries/company-handoff-7691c0e/00_START_HERE.md)에서 추가 인수 절차를 연결했다. 고정 패키지 `7691c0e`의 `verify --pristine` 및 `verify-evidence`가 통과했다. 게시 변경은 원본 재현 시험과 안내 문서에 해당한다. 실환경 인수 상태는 미실행이다.
 
 이번 확인의 원본 출력은 로컬 전용 `.local-reports/20261129-t308-publish.cbXlUd/`에 있다.
 
