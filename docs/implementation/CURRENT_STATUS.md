@@ -1,5 +1,9 @@
 # 현재 상태
 
+## PORT-022 회사 전달본
+
+회사에 복사할 최신 패키지는 [전달 안내](../../deliveries/company-handoff-current/00_START_HERE.md)에 있다. 고정 소스 `77fb95c`에서 두 UI를 빌드하고 Windows 커넥터와 단독 복구 도구를 포함했다. 회사 설치와 장비 인수는 NOT_RUN이다. [전달 검증 기록](../testing/runs/20261130-port022-release.md)
+
 ## 회사 플러그인의 퓨징·조회 보호
 
 개인 모드의 퓨징 미리보기와 실행 입력을 대조하고 Windows 비상 종료에서 쓰기 중인 설치 프로세스를 보호한다. SSH 배너와 오류 DB 교체를 모의 재현했다. RQ-71/77/81/85 · T-325. [원본 실행 기록](../testing/runs/20261129-plugin-input-guards.md) · [PORT-022](../porting/PORT-022.md)

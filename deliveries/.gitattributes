@@ -1,10 +1,2 @@
-# Keep the manifest-verified delivery bytes intact on checkout.
-company-handoff-8abe926/** -text
-company-handoff-14634ed/** -text
-company-handoff-9f91123/** -text
-company-handoff-6e65521/** -text
-company-handoff-7691c0e/** -text
-company-handoff-190e350/** -text
-company-handoff-bf1f7d2/** -text
-company-handoff-d47286a/** -text
-company-handoff-1616809/** -text
+# Preserve manifest-verified package bytes on all platforms.
+company-handoff-current/** -text

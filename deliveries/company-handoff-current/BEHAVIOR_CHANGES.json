@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "prior_release": "1e20d60799a1dc3c5816e7f26928236a07e44fa43bc45b56846978eb5a4fbae4",
+  "current_release": "a2825d29dbfff7eb951e882cd72ffba4a831fa77841ab5205758ea78276e6a15",
+  "baseline_matched": true,
+  "entries": [
+    {
+      "contract_version": "2026-11-29.3",
+      "review_base": "a071207",
+      "changes": [
+        "Personal flash previews pin the Runner, source, installer, target boards and execution options. A changed preview requires its preview_revision or an explicit prepare/send. The Host continues to enforce registered inputs in shared mode.",
+        "Windows emergency stop checks flash ownership. Connector error polling accepts an epoch and reports cursor resets."
+      ]
+    },
+    {
+      "contract_version": "2026-11-29.4",
+      "review_base": "dff049d",
+      "changes": [
+        "Personal flash previews bind the resolved TC root and share a receipt across the runtime. Successful submission consumes the preview for the next build. Conflicting pending previews require the latest explicit revision.",
+        "The reference HTTP client requires the installer and ordered TC patterns when unconsumed previews conflict. After acceptance, a new preview clears this conflict. An uncertain submission retains its original request."
+      ]
+    }
+  ]
+}
