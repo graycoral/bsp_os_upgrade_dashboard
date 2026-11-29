@@ -225,7 +225,11 @@ class PluginSession:
                 raise TestError('Retry the unresolved original execution first', 'PLUGIN_INTENT_PENDING', 409)
         else:
             settings = self.client.settings()['integration']
-            body = {'installer_path': installer or settings['installer_path'], 'tc_patterns': patterns or settings.get('global_defaults')}
+            if preview:
+                selected_patterns = preview['patterns'] if patterns is None else patterns
+            else:
+                selected_patterns = patterns or settings.get('global_defaults')
+            body = {'installer_path': installer or settings['installer_path'], 'tc_patterns': selected_patterns}
             if not body['installer_path'] or not body['tc_patterns']:
                 raise TestError('Set installer_path and TC patterns first', 'PLUGIN_INPUT_REQUIRED', 422)
             if preview and (preview['installer'] != body['installer_path'] or preview['patterns'] != body['tc_patterns']):

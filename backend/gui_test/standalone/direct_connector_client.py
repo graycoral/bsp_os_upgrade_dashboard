@@ -119,6 +119,7 @@ class DirectConnectorClient:
         sharing_state=None,
         task_id: str | None = None,
         client: httpx.Client | None = None,
+        plugin_location: dict[str, str] | None = None,
         peer_type: str = 'plugin',
         peer_version: str = 'direct-connector-v1',
         chunk_bytes: int = 16 * 1024 * 1024,
@@ -137,6 +138,7 @@ class DirectConnectorClient:
         self.shared = self.credential is not None
         self.state_dir = Path(state_dir) if state_dir else (self.runtime_dir / 'plugin-direct-state')
         self.project = project
+        self.plugin_location = plugin_location
         if not self.shared or task_id is not None:
             if self.shared:
                 self._bind_task(sharing_state.task(task_id), project)
@@ -333,6 +335,7 @@ class DirectConnectorClient:
             'expected_runner_id': expected_id,
             'shared_revision': shared['revision'],
             'shared_settings': shared,
+            'plugin_location': self.plugin_location,
             'notify_peer': notify_peer,
             'peer_type': self.peer_type,
             'peer_instance_id': self.peer_instance_id,

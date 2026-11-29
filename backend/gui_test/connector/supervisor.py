@@ -105,7 +105,7 @@ def reported_settings(peer):
 
 
 def plugin_receipt(tunnel, diag, runner_id):
-    from ..core.connector_diagnostics import settings_preview
+    from ..core.connector_diagnostics import plugin_location_preview, settings_preview
     for peer in connection_peers(tunnel, diag):
         if peer.get('peer_type') != 'plugin':
             continue
@@ -124,7 +124,8 @@ def plugin_receipt(tunnel, diag, runner_id):
             received.pop('read_only')
             if isinstance(raw.get('read_only'), bool):
                 received['read_only'] = raw['read_only']
-        return {'state': state, 'observed_at': peer['observed_at'], 'linux_host': peer['linux_host'],
+        location = plugin_location_preview(diagnostics.get('plugin_location')) if isinstance(diagnostics, dict) else {}
+        return {'state': state, 'location': location, 'observed_at': peer['observed_at'], 'linux_host': peer['linux_host'],
                 'port': peer['target_port'], 'settings': received}
     return None
 

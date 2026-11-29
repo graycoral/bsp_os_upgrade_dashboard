@@ -796,6 +796,32 @@ def test_plugin_published_flash_settings_flow_between_dashboard_and_direct_cli(t
         direct.close()
 
 
+def test_direct_plugin_cli_reports_its_actual_cwd_and_entrypoint(tmp_path):
+    import socket
+    import httpx
+    from backend.gui_test.connector.supervisor import plugin_receipt
+    host, port, server, thread = _start_live_host(tmp_path)
+    cwd = tmp_path / '작업 디렉터리'
+    project = tmp_path / 'separate project'
+    cwd.mkdir()
+    project.mkdir()
+    script = ROOT / 'apps/agent-monitor/plugin.py'
+    started = time.time()
+    try:
+        subprocess.run([sys.executable, str(script), '--home', str(tmp_path / 'home'),
+                        '--runtime', str(tmp_path / 'linux'), '--connector-port', str(port),
+                        '--project-root', str(project), 'connect'], cwd=cwd, capture_output=True, check=True)
+        with httpx.Client(trust_env=False) as client:
+            diag = client.get(f'http://127.0.0.1:{port}/v1/diagnostics/connection').raise_for_status().json()
+        tunnel = {'server': socket.gethostname(), 'remote_runner_port': port, 'transport_started_at': started}
+        receipt = plugin_receipt(tunnel, diag, host.identity)
+        assert receipt['state'] == 'CONNECTED'
+        assert receipt['location'] == {'working_directory': str(cwd.resolve()), 'entrypoint': str(script.resolve())}
+    finally:
+        server.should_exit = True
+        thread.join(5)
+
+
 def test_connect_delivers_linux_tc_path_without_dashboard_or_watch(tmp_path):
     import socket
     from types import SimpleNamespace
@@ -958,6 +984,9 @@ def test_settings_peer_source_and_plugin_receipt(tmp_path, peer_type, label):
         assert receipt is None
         return
     assert receipt['state'] == 'CONNECTED' and receipt['settings']['integration']['tc_root'] == '/from-plugin'
+    assert receipt['location'] == {}
+    peer['linux_diagnostics']['plugin_location'] = {'working_directory': '../relative', 'entrypoint': '/dir/file\nname', 'extra': '/x'}
+    assert plugin_receipt(tunnel, diag, 'r')['location'] == {}
     assert receipt['settings'] == report  # Omitted fields must not appear as values sent by the plugin.
     peer['linux_diagnostics']['active_shared_revision'] = 'other'
     assert plugin_receipt(tunnel, diag, 'r')['settings'] == report

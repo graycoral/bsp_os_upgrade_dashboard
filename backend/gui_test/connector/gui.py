@@ -57,11 +57,14 @@ class ConnectorWindow(QMainWindow):
         cv.addLayout(top)
         self.stage = QLabel('로컬 Host  —     SSH -R  —     직결  —     모니터(선택)  —'); self.stage.setWordWrap(True); cv.addWidget(self.stage)
         plugin_row = QHBoxLayout()
+        self.plugin_light = QLabel('●')
+        self.set_plugin_light('WAITING', '연결 보고 대기')
+        plugin_row.addWidget(self.plugin_light)
         self.plugin_status = QLabel('플러그인 연결 보고 대기')
         self.plugin_status.setTextFormat(Qt.TextFormat.PlainText)
         self.plugin_status.setWordWrap(True)
         plugin_row.addWidget(self.plugin_status, 1)
-        self.plugin_toggle = QPushButton('플러그인이 보낸 설정')
+        self.plugin_toggle = QPushButton('플러그인 실행 경로와 설정')
         self.plugin_toggle.setCheckable(True)
         plugin_row.addWidget(self.plugin_toggle)
         cv.addLayout(plugin_row)
@@ -173,11 +176,18 @@ class ConnectorWindow(QMainWindow):
     def show_error(self, text):
         self.pending = False; self.error.setText(redact(text)); self.error.setVisible(bool(text)); self.connection_lines.append('ERROR ' + redact(text)); self.connection_lines = self.connection_lines[-300:]; self.render_logs()
 
+    def set_plugin_light(self, state, label):
+        colors = {'CONNECTED': '#258557', 'MISMATCH': '#c44242', 'WAITING': '#929ba5'}
+        self.plugin_light.setStyleSheet(f"color: {colors.get(state, '#ac7813')}")
+        self.plugin_light.setAccessibleName('플러그인 · ' + label)
+        self.plugin_light.setToolTip('플러그인 · ' + label)
+
     def poll(self):
         checked = self.snapshot.get('last_checked_at') or 0
         if not 0 <= time.time() - checked <= 15:
             self.clear_dashboard_link()
         if self.snapshot.get('plugin_receipt') and not 0 <= time.time() - checked <= 15:
+            self.set_plugin_light('UNKNOWN', '현재 상태 확인 필요')
             self.plugin_status.setText('플러그인 현재 상태 확인 필요 · 커넥터 응답 대기')
         if self.pending: return
         self.pending = True; self.operation(self.adapter.status, self.render, self.clear_dashboard_link)
@@ -219,19 +229,25 @@ class ConnectorWindow(QMainWindow):
         stage_map = {'READY':'정상','CONNECTED':'연결됨','WAITING':'대기','OPTIONAL_OFFLINE':'선택(미연결)','runner_ready':'준비 중','ssh_starting':'연결 중','ssh_running':'연결 중','AUTH_OR_CONFIG_ERROR':'인증/설정 오류','RECONNECTING':'재연결 중','REGISTRATION_FAILED':'실패'}
         self.stage.setText('   ·   '.join(labels[k] + ' ' + stage_map.get(value.get('stages',{}).get(k), '—') for k in labels))
         receipt = value.get('plugin_receipt')
-        self.plugin_toggle.setVisible(bool(receipt))
+        self.plugin_light.setVisible(value.get('shared_monitor') is None)
+        self.plugin_toggle.setVisible(bool(receipt) and value.get('shared_monitor') is None)
         if receipt:
             labels = {'CONNECTED': '연동 확인', 'STALE': '마지막 보고 만료', 'MISMATCH': '연결 정보 불일치'}
             live = (value.get('fresh') and value.get('state') == 'CONNECTED' and not value.get('stale')
                     and 0 <= time.time() - (value.get('last_checked_at') or 0) <= 15)
             label = labels.get(receipt['state'], '확인 필요') if live else '현재 상태 확인 필요'
+            self.set_plugin_light(receipt['state'] if live else 'UNKNOWN', label)
             seen = datetime.datetime.fromtimestamp(receipt['observed_at']).strftime('%Y-%m-%d %H:%M:%S')
             self.plugin_status.setText(f"플러그인 {label} · 마지막 수신 {seen} · {receipt['linux_host']}:{receipt['port']}")
             settings = receipt.get('settings')
             text = json.dumps(settings, indent=2, ensure_ascii=False) if settings else '이 보고에서 확인할 수 있는 설정값이 없습니다.'
+            location = receipt.get('location') or {}
+            text = (f"실행 디렉터리 · {location.get('working_directory') or '미보고'}\n"
+                    f"플러그인 실행 파일 · {location.get('entrypoint') or '미보고'}\n\n{text}")
             if self.plugin_values.toPlainText() != text:
                 self.plugin_values.setPlainText(text)
         else:
+            self.set_plugin_light('WAITING', '연결 보고 대기')
             self.plugin_status.setText('플러그인 연결 보고 대기')
             self.plugin_toggle.setChecked(False)
             self.plugin_values.clear()

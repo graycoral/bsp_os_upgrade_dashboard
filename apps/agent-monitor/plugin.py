@@ -275,6 +275,7 @@ def main(argv=None):
                 connector_port=connector_port if shared else options.connector_port,
                 state_dir=state_dir,
                 project=options.project,
+                plugin_location={'working_directory': str(Path.cwd()), 'entrypoint': str(Path(__file__).resolve())} if not shared else None,
                 sharing_state=sharing if shared else None,
                 task_id=options.task if command[0] != 'task' else None,
             )

@@ -95,6 +95,23 @@ def test_changed_preview_is_not_silently_replaced(tmp_path):
     assert error.value.code == 'PREVIEW_CHANGED' and client.calls == []
 
 
+def test_start_uses_saved_preview_patterns_when_omitted(tmp_path):
+    client = Client()
+    installer = client.value['integration']['installer_path']
+    selected = ['ethernet/*.py', 'common/setup.py']
+    session(client, tmp_path).preview(installer, selected)
+    plugin = session(client, tmp_path)
+
+    with pytest.raises(TestError) as changed:
+        plugin.start(installer, ['camera/*.py'])
+    assert changed.value.code == 'PREVIEW_CHANGED' and client.calls == []
+
+    plugin.start(installer)
+    assert client.calls[-1][1:] == (installer, selected, 'fixed-token')
+    plugin.start(installer)
+    assert client.calls[-1][1:] == (installer, ['*.py'], None)
+
+
 def test_reading_other_run_does_not_change_explicit_selection_or_pending_action(tmp_path):
     client = Client(); plugin = session(client, tmp_path)
     plugin.select('a' * 32); plugin.run('b' * 32)

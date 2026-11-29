@@ -2,7 +2,7 @@
 const clone = value => structuredClone(value);
 const states = {CONNECTED:'연결됨', CONNECTING:'연결 중', DISCONNECTED:'미연결', DISCONNECTING:'연결 종료 중', RUNNING:'시험 중', RESERVED:'예약 중', UNKNOWN:'확인 필요', ERROR:'오류'};
 const element = (tag, text, className) => { const value = document.createElement(tag); if (text !== undefined) value.textContent = text; if (className) value.className = className; return value; };
-const tone = code => ['CONNECTED','READY'].includes(code) ? 'green' : /ERROR|FAIL|DENIED|TIMEOUT/.test(code) ? 'red' : ['DISCONNECTED','WAITING',''].includes(code) ? 'gray' : 'amber';
+const tone = code => ['CONNECTED','READY'].includes(code) ? 'green' : /ERROR|FAIL|DENIED|TIMEOUT|MISMATCH/.test(code) ? 'red' : ['DISCONNECTED','WAITING',''].includes(code) ? 'gray' : 'amber';
 function signal(target, code, label) {
   if (!target.firstElementChild) target.append(element('span',undefined,'signal'),element('span',undefined,'sr-only'));
   target.dataset.state=code;target.dataset.tone=tone(code);target.setAttribute('role','img');target.setAttribute('aria-label',label);target.title=label;
@@ -11,7 +11,7 @@ function signal(target, code, label) {
 export function mountConnector(root, host) {
   root.innerHTML = `<header class="header"><div><h1 class="connector-title">WINDOWS · BOARD CONNECTOR <span id="preview" class="badge" hidden>모의 미리보기</span></h1></div><span id="state" class="status-indicator"></span></header>
   <div class="connection-line"><div id="stages" class="stages" aria-label="연결 단계"></div><div id="connection-actions" class="actions"><button id="verify-conn" type="button" title="양방향 연결 상태와 포트를 점검합니다">연결 확인</button><button id="reconnect-ssh" type="button" title="SSH -R 터널만 재연결합니다">SSH 재연결</button><button id="settings-tab" class="settings-icon" type="button" aria-label="환경설정" title="환경설정" aria-controls="settings" aria-expanded="false"><span class="gear-symbol" aria-hidden="true">⚙︎</span><span id="dirty" aria-hidden="true"></span></button><button id="connection-power" class="connection-power" type="button" aria-label="연결 시작" aria-pressed="false" disabled><span class="power-symbol" aria-hidden="true">⏻</span><span id="power-label">시작</span></button><a id="dashboard" class="button" target="_blank" rel="noreferrer" hidden>Agent Monitor 열기</a></div><div id="notice" class="notice" role="status" aria-live="polite" hidden></div><p id="cleanup-state" role="status" hidden></p></div>
-  <section id="overview"><p id="plugin-status" role="status">플러그인 연결 보고 대기</p><details id="plugin-report" hidden><summary>플러그인이 보낸 설정</summary><pre id="plugin-values"></pre></details>
+  <section id="overview"><p id="plugin-status" role="status">플러그인 연결 보고 대기</p><details id="plugin-report" hidden><summary>플러그인 실행 경로와 설정</summary><p>실행 디렉터리 · <code id="plugin-cwd"></code></p><p>플러그인 실행 파일 · <code id="plugin-entry"></code></p><pre id="plugin-values"></pre></details>
   <div id="task-monitor" hidden>
     <p id="task-monitor-status" role="status"></p>
     <div class="actions">
@@ -83,6 +83,7 @@ export function mountConnector(root, host) {
     local:['Host','로컬 Host','Windows에서 보드 연결과 자율 실행을 담당하는 로컬 실행부입니다.'],
     ssh:['SSH -R','SSH -R 터널','Linux 127.0.0.1:8771 포트로 직결 터널을 유지합니다.'],
     overall:['직결','직결 연결 상태','로컬 Host와 SSH -R 바인드 확인 시 Agent Monitor 없이도 연결됨으로 표시합니다.'],
+    plugin:['플러그인','플러그인','현재 연결에서 Linux 플러그인이 보낸 마지막 보고를 확인합니다.'],
     agent_monitor:['모니터(선택)','Agent Monitor (선택)','미연결 시에도 플러그인과 직결 연결은 정상 동작합니다.']
   };
   for(const [key,[short,label,description]] of Object.entries(stageInfo)) {
@@ -287,12 +288,15 @@ export function mountConnector(root, host) {
     const analyses=Array.isArray(value.analyses)?value.analyses:value.analyses?.analyses||value.pending_analyses||[];const analysis=analyses[0];const activeRun=value.active_run;q('analysis-state').textContent=[activeRun?'실행 묶음 '+activeRun.run_id.slice(0,8)+' · '+activeRun.state+(activeRun.analysis_latched?' (실패 분석 래치됨)':''):'',analysis?'플러그인 분석 · '+({PENDING:'분석 대기',ANALYZING:'분석 중',LEASED:'분석 중',HOLD:'조치 확인 대기',RETRY_READY:'재실행 준비',STOPPED:'재실행 중단'}[analysis.status]||analysis.status):''].filter(Boolean).join(' · ');
     const receipt = value.plugin_receipt;
     const current = value.fresh && !value.stale && value.state === 'CONNECTED';
-    const labels = {CONNECTED:'연동 확인', STALE:'마지막 보고 만료', MISMATCH:'연결 정보 불일치'};
+    const pluginState = !receipt ? 'WAITING' : current ? receipt.state : 'UNKNOWN';
+    const pluginLabel = {CONNECTED:'연동 확인', STALE:'마지막 보고 만료', MISMATCH:'연결 정보 불일치', WAITING:'연결 보고 대기'}[pluginState] || '현재 상태 확인 필요';
     const received = receipt && new Date(receipt.observed_at * 1000).toLocaleString('ko-KR');
     q('plugin-status').textContent = receipt
-      ? '플러그인 ' + (current ? labels[receipt.state] || '확인 필요' : '현재 상태 확인 필요') + ' · 마지막 수신 ' + received + ' · ' + receipt.linux_host + ':' + receipt.port
+      ? '플러그인 ' + pluginLabel + ' · 마지막 수신 ' + received + ' · ' + receipt.linux_host + ':' + receipt.port
       : '플러그인 연결 보고 대기';
-    q('plugin-report').hidden = !receipt;
+    q('plugin-report').hidden = !receipt || Boolean(value.shared_monitor);
+    q('plugin-cwd').textContent = receipt?.location?.working_directory || '미보고';
+    q('plugin-entry').textContent = receipt?.location?.entrypoint || '미보고';
     q('plugin-values').textContent = receipt?.settings ? JSON.stringify(receipt.settings, null, 2) : '이 보고에서 확인할 수 있는 설정값이 없습니다.';
     const peerWarnings=value.peer_warnings||value.diagnostics?.peer_warnings||[];
     q('peer-banner').textContent=peerWarnings.length?'피어 연결 불일치 경고: '+peerWarnings.map(w=>(w.peer_type||'peer')+' ('+(w.client_issue?.code||w.client_status)+')').join(', '):'';
@@ -303,6 +307,13 @@ export function mountConnector(root, host) {
     q('readiness-warning').hidden=!q('readiness-warning').textContent;
     for(const [key,[short,label,description]] of Object.entries(stageInfo)) {
       const row=q('stages').querySelector('[data-stage="'+key+'"]'),light=row.querySelector('.status-indicator');
+      if (key === 'plugin') {
+        row.hidden = Boolean(value.shared_monitor);
+        signal(light, pluginState, '플러그인 · ' + pluginLabel);
+        light.removeAttribute('title');
+        row.querySelector('.stage-tooltip').textContent = q('plugin-status').textContent + '\n' + description;
+        continue;
+      }
       const reported=value.stages?.[key]||(key==='agent_monitor'?'OPTIONAL_OFFLINE':'WAITING'),code=value.stale&&reported==='READY'?'UNKNOWN':reported;
       const status={READY:'정상',CONNECTED:'연결됨',WAITING:'대기',OPTIONAL_OFFLINE:'선택(미연결)',UNKNOWN:'확인 필요 · 최근 상태 수신 지연',AUTH_OR_CONFIG_ERROR:'인증/설정 오류',RECONNECTING:'재연결 중',REGISTRATION_FAILED:'실패'}[code]||states[code]||code;
       signal(light,code==='OPTIONAL_OFFLINE'?'DISCONNECTED':code,label+' · '+status);light.removeAttribute('title');

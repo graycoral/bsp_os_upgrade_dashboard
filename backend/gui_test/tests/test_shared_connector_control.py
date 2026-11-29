@@ -402,15 +402,28 @@ def test_qt_first_tab_plugin_receipt(qt, tmp_path, monkeypatch):
     try:
         assert window.tabs.currentIndex() == 0
         assert '보고 대기' in window.plugin_status.text()
+        assert '#929ba5' in window.plugin_light.styleSheet()
         value = adapter.status()
         value.update(last_checked_at=time.time(), plugin_receipt={'state': 'CONNECTED', 'observed_at': time.time(),
                      'linux_host': 'linux', 'port': 8771, 'settings': {'integration': {'tc_root': '/plugin/tcs'}}})
         window.render(value)
         assert '연동 확인' in window.plugin_status.text()
+        assert '#258557' in window.plugin_light.styleSheet()
         window.plugin_toggle.click()
         assert not window.plugin_values.isHidden() and '/plugin/tcs' in window.plugin_values.toPlainText()
+        assert '실행 디렉터리 · 미보고' in window.plugin_values.toPlainText()
+        value['plugin_receipt']['location'] = {'working_directory': '/srv/작업 폴더', 'entrypoint': '/opt/gui/plugin.py'}
+        window.render(value)
+        assert '실행 디렉터리 · /srv/작업 폴더' in window.plugin_values.toPlainText()
+        assert '플러그인 실행 파일 · /opt/gui/plugin.py' in window.plugin_values.toPlainText()
+        for state, color in [('STALE', '#ac7813'), ('MISMATCH', '#c44242')]:
+            value['plugin_receipt']['state'] = state
+            window.render(value)
+            assert color in window.plugin_light.styleSheet()
         value['fresh'] = False
         window.render(value)
+        assert '#ac7813' in window.plugin_light.styleSheet()
+        assert '현재 상태 확인 필요' in window.plugin_light.accessibleName()
         assert '현재 상태 확인 필요' in window.plugin_status.text()
     finally:
         window.close()

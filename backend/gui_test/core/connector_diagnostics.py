@@ -284,9 +284,20 @@ def settings_preview(document):
             'read_only': True}
 
 
+def plugin_location_preview(location):
+    """Return displayable POSIX paths published by the plugin process."""
+    paths = {}
+    if isinstance(location, dict):
+        for key in ('working_directory', 'entrypoint'):
+            path = location.get(key)
+            if isinstance(path, str) and path.startswith('/') and len(path) <= 4096 and path.isprintable():
+                paths[key] = path
+    return paths
+
+
 def _send_peer_hello(client, base_url, *, peer_type, peer_instance_id, peer_version, target_port,
                      expected_runner_id, linux_host, client_status, client_issue, linux_diag,
-                     shared_revision=None, shared_settings=None):
+                     shared_revision=None, shared_settings=None, plugin_location=None):
     payload = {
         'peer_type': peer_type,
         'peer_instance_id': peer_instance_id,
@@ -303,6 +314,10 @@ def _send_peer_hello(client, base_url, *, peer_type, peer_instance_id, peer_vers
             'active_shared_revision': shared_revision,
         },
     }
+    if client_status == 'OK' and peer_type == 'plugin':
+        location = plugin_location_preview(plugin_location)
+        if location:
+            payload['linux_diagnostics']['plugin_location'] = location
     if client_status == 'OK' and shared_settings:
         preview = settings_preview(shared_settings)
         if preview:
@@ -334,6 +349,7 @@ def diagnose_connector_endpoint(
     expected_runner_id=None,
     shared_revision=None,
     shared_settings=None,
+    plugin_location=None,
     peer_type='plugin',
     peer_instance_id='plugin-cli',
     peer_version='2026.11.19',
@@ -364,6 +380,7 @@ def diagnose_connector_endpoint(
             peer_version=peer_version, target_port=port, expected_runner_id=verified_runner or expected_runner_id,
             linux_host=host_name, client_status=status, client_issue=issue,
             linux_diag=linux_diag, shared_revision=shared_revision, shared_settings=shared_settings,
+            plugin_location=plugin_location,
         )
 
     windows_checklist = [

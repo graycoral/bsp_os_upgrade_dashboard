@@ -462,11 +462,12 @@ test('horizontal board strip uses traffic lights, tooltips, power control and al
   await page.locator('#connection-power').click();
   await expect(page.locator('#state')).toHaveAttribute('data-tone','green');
   await expect(page.locator('#boards .board-status').first()).toHaveAttribute('aria-label','연결됨');
-  await expect(page.locator('#stages .stage-signal')).toHaveCount(4);
+  await expect(page.locator('#stages .stage-signal')).toHaveCount(5);
   for (const [stage,state,tone,label] of [
     ['local','READY','green','로컬 Host · 정상'],
     ['ssh','CONNECTED','green','SSH -R 터널 · 연결됨'],
     ['overall','CONNECTED','green','직결 연결 상태 · 연결됨'],
+    ['plugin','WAITING','gray','플러그인 · 연결 보고 대기'],
     ['agent_monitor','DISCONNECTED','gray','Agent Monitor (선택) · 선택(미연결)'],
   ]) {
     const indicator=page.locator(`#stages [data-stage=${stage}]`).getByRole('img',{name:label,exact:true});
@@ -630,23 +631,47 @@ test('manual Linux settings lookup shows the database, empty TC path and unchang
 test('overview shows the plugin receipt independently of loaded Linux settings', async ({page}) => {
   let state = 'CONNECTED';
   let hasReceipt = false;
+  let location: {working_directory:string, entrypoint:string} | undefined;
+  let fresh = true;
+  const plugin = page.locator('[data-stage=plugin]');
+  const light = plugin.getByRole('img');
   await page.route('**/api/status', async route => {
     const response = await route.fetch(), value = await response.json();
     if (value.state === 'CONNECTED' && hasReceipt) {
-      value.plugin_receipt = {state, observed_at: Date.now()/1000, linux_host:'plugin-host', port:8771,
+      value.fresh = fresh;
+      value.stale = !fresh;
+      value.plugin_receipt = {state, location, observed_at: Date.now()/1000, linux_host:'plugin-host', port:8771,
         settings:{revision:'plugin-revision', integration:{tc_root:'/plugin/tcs'}}};
     }
     await route.fulfill({response,json:value});
   });
   await page.locator('#connection-power').click();
   await expect(page.locator('#plugin-status')).toHaveText('플러그인 연결 보고 대기');
+  await expect(light).toHaveAttribute('data-tone','gray');
   hasReceipt = true;
   await expect(page.locator('#plugin-status')).toContainText('플러그인 연동 확인');
-  await page.getByText('플러그인이 보낸 설정', {exact:true}).click();
+  await expect(light).toHaveAttribute('data-tone','green');
+  await plugin.focus();
+  await expect(plugin.getByRole('tooltip')).toContainText('plugin-host:8771');
+  await page.getByText('플러그인 실행 경로와 설정', {exact:true}).click();
+  await expect(page.locator('#plugin-cwd')).toHaveText('미보고');
+  location = {working_directory:'/srv/작업 폴더', entrypoint:'/opt/gui/plugin.py'};
+  await expect(page.locator('#plugin-cwd')).toHaveText('/srv/작업 폴더');
+  await expect(page.locator('#plugin-entry')).toHaveText('/opt/gui/plugin.py');
+  location = undefined;
+  await expect(page.locator('#plugin-entry')).toHaveText('미보고');
   await expect(page.locator('#plugin-values')).toContainText('/plugin/tcs');
   state = 'STALE';
   await expect(page.locator('#plugin-status')).toContainText('마지막 보고 만료');
+  await expect(light).toHaveAttribute('data-tone','amber');
+  state = 'MISMATCH';
+  await expect(light).toHaveAttribute('data-tone','red');
+  await expect(light).toHaveAccessibleName('플러그인 · 연결 정보 불일치');
+  state = 'CONNECTED';
+  fresh = false;
+  await expect(light).toHaveAttribute('data-tone','amber');
   hasReceipt = false;
+  await expect(light).toHaveAttribute('data-tone','gray');
   await expect(page.locator('#plugin-report')).toBeHidden();
 });
 
