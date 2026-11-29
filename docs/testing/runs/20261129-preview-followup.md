@@ -28,3 +28,9 @@ python3 docs/testing/validate_docs.py
 최종 제품·시험 커밋에서 15개 모듈 회귀는 434 PASS, 1 SKIP, 경고 3건, 213.46초에 종료했다(`final.log`). 건너뛴 한 건은 Windows Toolhelp 프로세스 조회다. 패키지·플러그인 4개 모듈의 별도 재시험은 89 PASS(`committed.log`). 문서 검사는 상대 링크 2,540개, 요구사항 87개, 시험 항목 325개에서 오류 0건이었다(`docs-final.log`).
 
 회사 설치·회사 SSH·실제 Windows·보드 퓨징은 NOT_RUN. 현재 공식 전달본은 [PORT-022](../../porting/PORT-022.md)의 전환 절차를 적용하기 전 버전이다.
+
+## 2026-11-30 · Gemini 최종 독립 재검토
+
+검토 대상은 `f8762c18855ff3c4382381d419d297400e2c0834`이고 제품·방지 시험은 `ef7560e`다. Gemini는 REG-0149(런타임·TC 루트 확인), REG-0150(연속 빌드와 응답 실패), REG-0151(HTTP 다중 창 충돌)과 문서·CLI 계약 `2026-11-29.4`를 모두 PASS로 판정했다. 최종 판정은 **APPROVED**이며 이 검토 범위에 남은 코드·문서 결함은 0건이다. 회사 설치·SSH·Windows·장비 인수는 NOT_RUN이다.
+
+검토 원본은 로컬 Antigravity 보고서 `f8762c1_final_review_report.md`이며 SHA-256은 `710ceca5b15f3521cec63bfd193b4937936c16202bf6d0399e6b35bfbf4ef603`다.
