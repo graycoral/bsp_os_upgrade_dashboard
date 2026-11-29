@@ -569,11 +569,12 @@ test('plugin module choices retain saved modules until selection and remove Jira
   await expect(page.getByRole('link',{name:'사람 검토 · Jira',exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'사내 Jira 연결',exact:true})).toHaveCount(0);
   await expect(page.getByRole('combobox',{name:'모듈 1 이름',exact:true})).toHaveValue('saved');
+  await expect(page.getByRole('status').filter({hasText:'bsp list_modules --available --json'})).toBeVisible();
   state.moduleCatalog={version:1,modules:[{stable_key:'kernel',name:'Plugin Kernel',group:'boot',target_paths:['kernel']},{stable_key:'display',name:'Plugin Display',group:'main',target_paths:['display']}]};
   const first=page.getByRole('combobox',{name:'모듈 1 이름',exact:true});
   await expect(first).toBeEnabled();await expect(first).toHaveValue('saved');
   await first.selectOption('plugin:kernel');
-  await page.getByRole('combobox',{name:'추가할 플러그인 모듈',exact:true}).selectOption('display');
+  await page.getByRole('combobox',{name:'추가할 플러그인 모듈',exact:true}).selectOption({label:'Plugin Display'});
   await expect(page.getByRole('combobox',{name:'모듈 2 그룹',exact:true})).toHaveValue('main');
   await page.getByRole('combobox',{name:'모듈 1 그룹',exact:true}).selectOption('main');
   state.moduleCatalog={version:2,modules:[{stable_key:'kernel',name:'Plugin Kernel',group:'boot',target_paths:['changed']}]};
@@ -594,4 +595,84 @@ test('plugin module read failure retains saved selections and old Jira URL opens
   await page.goto(origin+'/?tab=decisions');
   await expect(page.getByRole('heading',{name:'OS 업그레이드 대시보드',exact:true})).toBeVisible();
   expect(state.writes).toEqual([]);expect(state.unexpected).toEqual([]);
+});
+
+test('module editor can add from an empty catalog and save a confirmed removal', async ({ page }) => {
+  const state = await fixture(page);
+  await globalSettings(page);
+  const picker = page.getByRole('combobox', { name: '추가할 플러그인 모듈' });
+  await expect(picker).toBeEnabled();
+  await picker.selectOption({ label: '직접 입력…' });
+  const name = page.getByRole('textbox', { name: '직접 추가할 모듈 이름' });
+  await expect(name).toBeFocused();
+  await name.fill('Fixture BSP');
+  await expect(page.getByText('이미 선택한 모듈입니다.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '직접 추가', exact: true })).toBeDisabled();
+  await name.fill('Camera');
+  await name.press('Enter');
+  const remove = page.getByRole('button', { name: '모듈 1 삭제', exact: true });
+  await remove.click();
+  const dialog = page.getByRole('dialog', { name: '모듈 삭제 확인' });
+  await dialog.getByRole('button', { name: '돌아가기' }).click();
+  await expect(page.getByLabel('모듈 2 이름')).toBeVisible();
+  await remove.click();
+  await dialog.getByRole('button', { name: '모듈 삭제', exact: true }).click();
+  await expect(remove).toBeDisabled();
+  await expect(page.getByText('모듈은 한 개 이상 필요합니다.', { exact: true })).toBeVisible();
+  expect(state.writes).toEqual([]);
+  await page.getByRole('button', { name: '설정 저장', exact: true }).click();
+  await expect.poll(() => state.config.profile.modules.map((item: Data) => item.name)).toEqual(['Camera']);
+  await page.reload();
+  await expect(page.getByLabel('모듈 1 이름').locator('option:checked')).toContainText('Camera');
+  expect(state.unexpected).toEqual([]);
+});
+
+test('module refresh reports the request, catalog changes and failed retries without changing the draft', async ({ page }) => {
+  // Advance polling explicitly so each click compares against a known catalog.
+  await page.clock.install({ time: new Date('2026-11-29T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-11-29T00:00:01Z'));
+  const state = await fixture(page);
+  await globalSettings(page);
+  const button = page.getByRole('button', { name: '모듈 목록 최신화', exact: true });
+  const result = page.getByRole('status', { name: '최근 수동 최신화' });
+  await expect(button).toBeVisible();
+  const module = (key: string) => ({ stable_key: key, name: key, group: 'main', target_paths: [] });
+  const clickRefresh = async () => {
+    const before = state.reads.filter(path => path === '/config/modules').length;
+    await button.click();
+    await expect.poll(() => state.reads.filter(path => path === '/config/modules').length).toBe(before + 1);
+    await expect(button).toBeEnabled();
+  };
+  await clickRefresh();
+  await expect(result).toContainText('GET /api/v1/config/modules');
+  await expect(result).toContainText('후보 0개');
+  await expect(result).toContainText('bsp list_modules --available --json');
+  state.moduleCatalog = { version: 1, modules: ['Ethernet', 'Kernel', 'Camera'].map(module) };
+  await clickRefresh();
+  await expect(result).toContainText('추가 3개');
+  await page.getByLabel('추가할 플러그인 모듈').selectOption({label:'Camera'});
+  state.moduleCatalog = { version: 2, modules: [
+    module('Ethernet'), { ...module('Kernel'), target_paths: ['src/kernel'] }, module('Display'),
+  ] };
+  await clickRefresh();
+  for (const detail of ['v1 → v2', '추가 1개 · Display', '변경 1개 · Kernel', '제거 1개 · Camera', '동일 1개 · Ethernet']) {
+    await expect(result).toContainText(detail);
+  }
+  await page.clock.fastForward(3000);
+  await expect(result).toContainText('제거 1개 · Camera');
+  state.moduleCatalogFailed = true;
+  await clickRefresh();
+  await expect(result).toContainText('HTTP 503');
+  await expect(result).toContainText('Fixture catalog unavailable');
+  await expect(page.getByLabel('추가할 플러그인 모듈')).toBeDisabled();
+  state.moduleCatalogFailed = false;
+  state.moduleCatalog = { version: 3, modules: [{}] };
+  await clickRefresh();
+  await expect(result).toContainText('형식');
+  state.moduleCatalog = { version: 2, modules: [module('Ethernet'), { ...module('Kernel'), target_paths: ['src/kernel'] }, module('Display')] };
+  await clickRefresh();
+  await expect(result).toContainText('변경 없음');
+  await expect(page.getByLabel('모듈 2 이름').locator('option:checked')).toContainText('Camera');
+  expect(state.writes).toEqual([]);
+  expect(state.unexpected).toEqual([]);
 });

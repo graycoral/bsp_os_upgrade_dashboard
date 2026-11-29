@@ -89,3 +89,27 @@ def test_catalog_write_requires_pinned_full_host_plugin_scope(tmp_path):
                 client.publish_modules(modules, expected_version=0)
             assert error.value.status == 422
         assert client.module_catalog() == {'version': 0, 'modules': []}
+
+
+def test_empty_catalog_allows_config_edits_but_rejects_removing_last_module(tmp_path):
+    with TestClient(create_app(tmp_path), client=('127.0.0.1', 1234), base_url='http://127.0.0.1') as http:
+        client = plugin(http)
+        saved = client.bsp_settings()
+        headers = {'X-Bsp-Client': 'dashboard'}
+
+        def save(modules):
+            return http.put('/api/v1/config', headers=headers, json={
+                'version': saved['version'], 'profile': {**saved['profile'], 'modules': modules},
+            })
+
+        added = save([*saved['profile']['modules'], MODULE])
+        assert added.status_code == 200
+        saved = added.json()
+        assert saved['profile']['modules'][-1] == MODULE
+        removed = save([MODULE])
+        assert removed.status_code == 200
+        saved = removed.json()
+        assert saved['profile']['modules'] == [MODULE]
+        assert save([]).status_code == 422
+        assert client.bsp_settings() == saved
+        assert client.module_catalog() == {'version': 0, 'modules': []}
