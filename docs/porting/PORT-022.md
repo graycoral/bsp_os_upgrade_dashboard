@@ -9,6 +9,8 @@
 | 독립 복구 도구 `deliveries/connector-recovery/stop-board-connector.py` | 운영자가 별도 보관한 단일 파일도 교체한다. 임의의 비상 종료 자동화를 일반 취소와 연결하지 않는다. |
 | Linux `backend/gui_test/connector/{registry,api}.py`, `apps/agent-monitor/recovery.py` | 오류 스트림의 SQLite 세대와 이력 초기화 절차. 플러그인 조회자는 반환된 epoch와 cursor를 함께 보관한다. |
 
+후속 이식은 기준 `dff049d`에서 수정 `ef7560e60d13dea6574318ec082ce8385c1f82b9`까지다. 개인 직결의 `backend/gui_test/standalone/direct_connector_client.py`와 Monitor HTTP 참조 구현의 `backend/gui_test/standalone/plugin_runtime.py`, 두 계약 JSON을 대조한다. [T-326 실행 기록](../testing/runs/20261129-preview-followup.md)
+
 ## 적용과 데이터 복원
 
 유휴 상태에서 기존 설치 폴더, 프로필과 runtime을 보관한다. 기존 전달본은 [전달 목록](../../deliveries/README.md)에서 확인한다. 이 문서는 원본 변경의 이식 안내이며 회사 설치 커밋과 현지 경로는 회사 APPLIED.md에 기록한다.

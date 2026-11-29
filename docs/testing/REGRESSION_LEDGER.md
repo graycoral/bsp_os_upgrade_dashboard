@@ -713,3 +713,13 @@ T-292. 고정 포트에서 OpenSSH가 DEBUG1에 내보내는 성공 문구를 VE
 ## REG-0120 · HTTP 플러그인에서 미리보기의 TC 선택 유실
 
 RQ-60/74 · T-310. 별도 프로세스에서 미리보기한 TC 선택이 전역값과 다르면 패턴을 생략한 start가 PREVIEW_CHANGED로 실패했다. 같은 프로젝트의 미리보기 선택과 토큰을 사용한다. 원본 11월 24일 재현 이후 원격 `2fffb84`에서 다시 실패했고 `f0196e7`에서 재시험했다. [11월 24일 실행](runs/20261124-preview-start-patterns.md) · [11월 29일 통합 시험](runs/20261129-branch-integration.md)
+
+## 개인 퓨징 미리보기 후속 독립 검토
+
+| ID | 기존 동작과 원인 | 방지 시험 |
+|---|---|---|
+| REG-0149 | 호출 폴더 또는 Python 기본 프로젝트가 바뀌면 프로젝트별 파일을 찾지 못해 미리 본 입력을 대조하지 않았다. | `test_personal_flash_runtime_guard_across_projects` 및 이전 런타임 파일 전환 시험 |
+| REG-0150 | 접수된 미리보기도 미소비 상태로 남아 다음 빌드부터 계속 버전을 요구했다. | `test_personal_flash_sequential_previews`, 서로 다른 미소비 미리보기와 응답 실패 후 재시도 |
+| REG-0151 | HTTP 참조 클라이언트에서 다른 창의 설치 경로나 TC 패턴이 같은 세션의 단일 미리보기 기록을 덮어썼다. | `test_conflicting_http_previews_require_explicit_selection`, `test_preview_changed_during_http_start_preserves_new_selection` |
+
+기준 `dff049d`, 수정 `ef7560e60d13dea6574318ec082ce8385c1f82b9`, T-326 재시험 실행 ID `20261129-preview-followup`. [재현 조건과 회귀 결과](runs/20261129-preview-followup.md)
