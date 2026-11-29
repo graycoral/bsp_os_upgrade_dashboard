@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "interface": "plugin.py",
-  "contract_version": "2026-11-29.3",
+  "contract_version": "2026-11-29.4",
   "long_option_abbreviation": false,
   "global_option_position": "before_command",
   "global_options": {

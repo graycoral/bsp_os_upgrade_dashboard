@@ -303,3 +303,45 @@ def test_shared_file_symlink_swap_after_construction_is_rejected_before_import(a
     with pytest.raises(ValueError): bridge.push()
     with pytest.raises(ValueError): bridge.sync()
     assert api.settings() == before
+
+
+@pytest.mark.parametrize('change', ['patterns', 'installer'])
+def test_conflicting_http_previews_require_explicit_selection(tmp_path, change):
+    client = Client()
+    first = session(client, tmp_path)
+    second = session(client, tmp_path)
+    first.preview(patterns=['first.py'])
+    settings = client.value['integration']
+    if change == 'installer':
+        settings['installer_path'] = '/srv/second.bat'
+    selected = ['second.py'] if change == 'patterns' else ['first.py']
+    second.preview(patterns=selected)
+    with pytest.raises(TestError) as rejected:
+        first.start()
+    assert (rejected.value.code, rejected.value.status) == ('PREVIEW_CHANGED', 409)
+    assert client.calls == []
+    second.start(settings['installer_path'], selected)
+    assert client.calls[-1][1:] == (settings['installer_path'], selected, 'fixed-token')
+    with pytest.raises(TestError, match='preview'):
+        first.start()
+    assert len(client.calls) == 1
+    first.preview(patterns=['fresh.py'])
+    first.start()
+    assert client.calls[-1][2] == ['fresh.py']
+
+
+def test_preview_changed_during_http_start_preserves_new_selection(tmp_path):
+    client = Client()
+    first = session(client, tmp_path)
+    second = session(client, tmp_path)
+    first.preview(patterns=['first.py'])
+    def finish_preparation(preparation_id):
+        second.preview(patterns=['second.py'])
+        return {'state': 'READY', 'prepared_token': 'first-token'}
+    client.preparation = finish_preparation
+    with pytest.raises(TestError) as rejected:
+        first.start()
+    assert rejected.value.code == 'PREVIEW_CHANGED'
+    assert client.calls == []
+    with first.store.transaction() as state:
+        assert state['preview']['patterns'] == ['second.py']

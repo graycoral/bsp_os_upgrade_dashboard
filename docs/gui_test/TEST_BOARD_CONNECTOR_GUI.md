@@ -424,7 +424,7 @@ Windows 보드 커넥터가 SSH 역방향 터널을 직접 연다. 아래 명령
 | 새 오류 | `connector_errors(after=cursor, epoch=epoch)`로 직전 응답값을 전달한다. `cursor_reset`이면 반환된 첫 페이지부터 처리하고 새 cursor와 epoch를 함께 저장한다. |
 | 시험 진행·결과 | `run(run_id)` |
 
-오류 조회의 마지막 `seq`를 저장하고 다음 조회에 사용한다. 재접속 시 기존 Run ID를 유지한다.
+오류 조회 응답의 `cursor`와 `epoch`를 함께 저장하고 다음 조회에 두 값을 전달한다. 재접속 시 기존 Run ID를 유지한다.
 
 회사 플러그인 화면·설정 메뉴는 이 저장소에 없다. 위 메서드 연결과 실제 오류 수신은 회사에서 확인해야 한다. 이미 전체 대시보드가 실행 중이면 같은 runtime에 별도 standalone Worker를 추가하지 않는다.
 

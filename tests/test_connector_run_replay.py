@@ -684,25 +684,23 @@ def test_kernel_capture_reports_failure_without_returning_raw_errors(monkeypatch
     assert failure_evidence.kernel_tail('adb', 'board') == {'status': expected}
 
 
-@pytest.mark.parametrize('changed', ['installer', 'bytes', 'tc', 'none', 'path', 'two-previews'])
-def test_personal_flash_preview_guards_the_submitted_inputs(board, tmp_path, changed):
-    from backend.gui_test.standalone.plugin_commands import execute_direct
+def personal_flash_setup(board, tmp_path, *, path_mode=False):
     host, http, _ = board
     host.path_run['board_a'] = 'B1'
     tc = tmp_path / 'tc'
     tc.mkdir()
-    case_root = tc / 'python3' if changed == 'path' else tc
+    case_root = tc / 'python3' if path_mode else tc
     case_root.mkdir(exist_ok=True)
     script = case_root / 't1.py'
     script.write_text("print('Test Result: PASS')\n")
-    for name in ('A', 'B'):
+    for name in ('A', 'B', 'C'):
         folder = tmp_path / 'images' / name
         folder.mkdir(parents=True)
         (folder / 'flash_all.bat').write_bytes(b'@echo FLASH OK\r\n')
         (folder / 'boot.img').write_text(name)
 
-    def client():
-        return DirectConnectorClient(client=http, runtime_dir=tmp_path / 'linux', project='P')
+    def client(project='P'):
+        return DirectConnectorClient(client=http, runtime_dir=tmp_path / 'linux', project=project)
     direct = client()
     def save(name):
         current = direct.store.read()
@@ -712,6 +710,15 @@ def test_personal_flash_preview_guards_the_submitted_inputs(board, tmp_path, cha
             'timeouts':{}})
     save('A')
     direct.store.save_command_profile('default', example('tc_only')['command_snapshot']['template'])
+    return client, save, script
+
+
+@pytest.mark.parametrize('changed', ['installer', 'bytes', 'tc', 'none', 'path', 'two-previews'])
+def test_personal_flash_preview_guards_the_submitted_inputs(board, tmp_path, changed):
+    from backend.gui_test.standalone.plugin_commands import execute_direct
+    _, http, _ = board
+    client, save, script = personal_flash_setup(board, tmp_path, path_mode=changed == 'path')
+    direct = client()
     args = ['--flash'] if changed == 'path' else ['--flash', '--pattern', 't1.py']
     output = []
     execute_direct(direct, ['test', 'preview', *args], project='P', emit=output.append)
@@ -742,3 +749,72 @@ def test_personal_flash_preview_guards_the_submitted_inputs(board, tmp_path, cha
             execute_direct(client(), run_args, project='P', emit=output.append)
         assert rejected.value.code == 'PREVIEW_CHANGED'
         assert http.get(ROUTE).json()['runs'] == []
+
+
+@pytest.mark.parametrize('caller', ['wrapper', 'python'])
+def test_personal_flash_runtime_guard_across_projects(board, tmp_path, caller, monkeypatch):
+    from backend.gui_test.standalone.plugin_commands import execute_direct
+    client, save, _ = personal_flash_setup(board, tmp_path)
+    wrapper = tmp_path / 'wrapper'
+    subdir = wrapper / 'sub'
+    subdir.mkdir(parents=True)
+    monkeypatch.chdir(wrapper)
+    args = ['--flash', '--pattern', 't1.py']
+    execute_direct(client(None), ['test', 'preview', *args], emit=lambda _: None)
+    save('B')
+    monkeypatch.chdir(subdir)
+    direct = client(None)
+    monkeypatch.setattr(direct, '_submit_prepared', lambda *a, **kw: pytest.fail('unexpected submission'))
+    with pytest.raises(TestError) as rejected:
+        if caller == 'wrapper':
+            execute_direct(direct, ['test', 'run', *args, '--no-follow'], emit=lambda _: None)
+        else:
+            direct.start_run(installer=tmp_path / 'images/B/flash_all.bat', patterns=['t1.py'])
+    assert (rejected.value.code, rejected.value.status) == ('PREVIEW_CHANGED', 409)
+
+
+def test_personal_flash_sequential_previews(board, tmp_path):
+    _, http, _ = board
+    client, save, _ = personal_flash_setup(board, tmp_path)
+    for name in ('A', 'B', 'C'):
+        save(name)
+        options = {'installer': tmp_path / 'images' / name / 'flash_all.bat', 'patterns': ['t1.py']}
+        preview = client().preview_run(**options)
+        accepted = client().start_run(**options)
+        assert accepted['installer_snapshot_id'] == preview['flash_confirmation']['installer_snapshot_id']
+        assert http.post(f"{ROUTE}/{accepted['run_id']}/cancel").is_success
+
+
+def test_personal_flash_migrates_old_receipt_and_preserves_failed_submission(board, tmp_path, monkeypatch):
+    client, _, script = personal_flash_setup(board, tmp_path)
+    options = {'installer': tmp_path / 'images/A/flash_all.bat', 'patterns': ['t1.py']}
+    direct = client()
+    legacy = direct.runtime_dir / ('flash-preview-' + digest('old project') + '.json')
+    legacy.write_text(json.dumps({'revision': 'old', 'requires_revision': False}))
+    with pytest.raises(TestError) as stale:
+        direct.start_run(**options)
+    assert stale.value.code == 'PREVIEW_CHANGED'
+    preview = direct.preview_run(**options)
+    with pytest.raises(TestError) as ambiguous:
+        direct.start_run(**options)
+    assert ambiguous.value.code == 'PREVIEW_CHANGED'
+    revision = preview['preview_revision']
+    other_root = tmp_path / 'same-files'
+    other_root.mkdir()
+    (other_root / script.name).write_bytes(script.read_bytes())
+    with pytest.raises(TestError) as moved:
+        direct.start_run(**options, tc_root=other_root, preview_revision=revision)
+    assert moved.value.code == 'PREVIEW_CHANGED'
+
+    def unavailable(*args, **kwargs):
+        raise TestError('No receipt', 'SERVICE_CONNECTION_FAILED', 503)
+    with monkeypatch.context() as patch:
+        patch.setattr(direct, '_submit_prepared', unavailable)
+        with pytest.raises(TestError) as offline:
+            direct.start_run(**options, preview_revision=revision)
+        assert offline.value.code == 'SERVICE_CONNECTION_FAILED'
+    with pytest.raises(TestError) as still_ambiguous:
+        client().start_run(**options)
+    assert still_ambiguous.value.code == 'PREVIEW_CHANGED'
+    assert client().start_run(**options, preview_revision=revision)['run_id']
+    assert legacy.exists()

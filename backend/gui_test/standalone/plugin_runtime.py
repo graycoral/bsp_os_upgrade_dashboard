@@ -176,12 +176,14 @@ class PluginSession:
     def discard_edit(self):
         with self.store.transaction() as state: state.pop('settings_draft', None)
 
-    def _intent(self, kind, body, send):
+    def _intent(self, kind, body, send, *, expected_preview=None):
         """Persist the original key/body before I/O, reuse after uncertain response."""
         error = None
         with self.store.transaction() as state:
             pending = state.setdefault('pending', {})
             original = pending.get(kind)
+            if kind == 'start' and state.get('preview') != expected_preview:
+                raise TestError('The preview changed during submission. Check the latest selection.', 'PREVIEW_CHANGED', 409)
             if original is not None and original['body'] != body:
                 raise TestError('An earlier request is unresolved; retry its original arguments', 'PLUGIN_INTENT_PENDING', 409)
             intent = original or {'key': uuid4().hex, 'body': deepcopy(body)}
@@ -200,7 +202,12 @@ class PluginSession:
             else:
                 pending.pop(kind, None)
                 state['last_receipt'] = deepcopy(result)
-                if kind == 'start': state['selected_run'] = result['id']
+                if kind == 'start':
+                    state['selected_run'] = result['id']
+                    if expected_preview and expected_preview.get('ambiguous'):
+                        state['preview'] = {'consumed_conflict': True}
+                    else:
+                        state.pop('preview', None)
                 elif kind == 'connector': state['connector_apply']['receipt'] = deepcopy(result)
         if error: raise error
         return result
@@ -210,9 +217,15 @@ class PluginSession:
         installer = installer or value['installer_path']
         patterns = patterns or value.get('global_defaults')
         if not installer or not patterns: raise TestError('Set installer_path and TC patterns first', 'PLUGIN_INPUT_REQUIRED', 422)
-        prepared = self.client.preview(installer, patterns)
         with self.store.transaction() as state:
-            state['preview'] = {'installer': installer, 'patterns': patterns, 'receipt': prepared}
+            if state.get('pending', {}).get('start'):
+                raise TestError('Recover the earlier execution before previewing again.', 'PLUGIN_INTENT_PENDING', 409)
+            previous = state.get('preview')
+            selection = {'installer': installer, 'patterns': patterns}
+            ambiguous = bool(previous and not previous.get('consumed_conflict') and
+                             (previous.get('ambiguous') or any(previous[k] != v for k, v in selection.items())))
+            prepared = self.client.preview(installer, patterns)
+            state['preview'] = {**selection, 'receipt': prepared, 'ambiguous': ambiguous}
         return prepared
 
     def start(self, installer=None, patterns=None):
@@ -225,6 +238,10 @@ class PluginSession:
                 raise TestError('Retry the unresolved original execution first', 'PLUGIN_INTENT_PENDING', 409)
         else:
             settings = self.client.settings()['integration']
+            if preview and preview.get('consumed_conflict'):
+                raise TestError('The conflicting selection was consumed. Make a new preview.', 'PREVIEW_CHANGED', 409)
+            if preview and preview.get('ambiguous') and (installer is None or patterns is None):
+                raise TestError('Conflicting previews. Specify both installer and TC patterns.', 'PREVIEW_CHANGED', 409)
             if preview:
                 selected_patterns = preview['patterns'] if patterns is None else patterns
             else:
@@ -240,9 +257,9 @@ class PluginSession:
                 if receipt.get('prepared_token'): body['prepared_token'] = receipt['prepared_token']
                 elif receipt.get('state') not in {'READY', 'COMPLETED'}:
                     raise TestError('Preview preparation has not completed', 'PREPARATION_PENDING', 409)
-        result = self._intent('start', body, lambda key, request: self.client.start(key, request['installer_path'], request['tc_patterns'], request.get('prepared_token')))
-        with self.store.transaction() as state: state.pop('preview', None)
-        return result
+        return self._intent('start', body, lambda key, request: self.client.start(
+            key, request['installer_path'], request['tc_patterns'], request.get('prepared_token')),
+            expected_preview=preview)
 
     def runs(self):
         value = self.client.runs()
