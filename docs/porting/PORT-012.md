@@ -26,3 +26,9 @@ DB schema 이전과 새 의존성은 없다. 새 후보 JSON은 `meta.plugin_mod
 ## 검증
 
 `tests/test_plugin_module_catalog.py`, `test_bsp_plugin_client.py`, `test_api.py`, `test_settings.py`, 공통 core/commands/sources/timeouts/module_selection 시험과 설정·소스·조정·GUI 브라우저 회귀를 사용한다. 실제 수행 결과는 [실행 기록](../testing/runs/20261118-dashboard-workflow.md)을 따른다. 회사 플러그인 callback 연결, Windows·SSH·실장비 T-290은 NOT_RUN이다.
+
+## 2026-11-29 · 모듈 편집과 최신화 결과
+
+기준 `3fe93699dadc1e5d563264811d7db1ba211f6426`에서 구현 커밋 `df24fcc15fd0229e488e878a115e087bf5180330`의 `apps/web/src/PluginModules.tsx` 변경을 full Agent Monitor에 적용하고 `bash scripts/build-ui.sh dashboard`로 화면을 빌드한다. 기존 `GET /api/v1/config/modules`와 버전 기반 설정 저장 API를 사용한다. DB 이전은 없다. 복원 시 이전 대시보드 UI 빌드를 사용한다.
+
+환경 설정에서 후보가 없을 때 직접 추가하고, 기존 모듈을 삭제한 뒤 저장·재열기한다. 회사 플러그인에서 `bsp list_modules --available --json` 결과를 게시한 뒤 **모듈 목록 최신화**를 눌러 버전과 변경된 이름을 확인한다. 다시 눌렀을 때 **변경 없음**이 표시되는지 확인한다. 자동 게시와 회사 CLI 실행은 현지 인수 항목이다. [T-288 로컬 검증](../testing/runs/20261129-module-refresh.md)

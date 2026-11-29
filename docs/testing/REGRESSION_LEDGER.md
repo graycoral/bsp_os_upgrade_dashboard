@@ -686,3 +686,7 @@ RQ-86 · T-323. 정상 SSH 연결과 별도 대시보드 포워딩을 구성해�
 ## REG-0143 · 새 버전의 Monitor 포트 의존 파일 누락을 수락함
 
 RQ-85/86 · T-320/323. 수정 `7e2fc75`, 전달 `d47286a`. `377832f`에서 현재 소스의 `backend/gui_test/core/connector_port.py`를 지운 뒤 파일 목록과 릴리스 해시를 재계산하면 Windows 폴더 내보내기가 성공했다. 새 검증기는 복사본의 CLI 계약에 `monitor ensure`가 있으면 해당 모듈을 요구한다. 구버전 증거 두 쌍의 재검증과 현재 세대 누락 거부는 `tests/test_plugin_delivery.py::test_verify_previous_company_package_and_current_monitor_dependencies`에서 확인한다. [고정본 재시험](runs/20261129-port020-release.md)
+
+## REG-0144 · 게시된 후보가 없는 모듈 콤보박스와 수동 조회 결과 누락
+
+RQ-75 · T-288. 후보가 0개이면 추가 콤보박스를 비활성화했고 사용자가 후보를 즉시 조회하거나 갱신 내용을 확인할 수 없었다. 화면에서는 마지막 모듈까지 삭제할 수 있어 저장 시 서버의 최소 한 개 조건과 충돌했다. 수정 커밋은 `df24fcc15fd0229e488e878a115e087bf5180330`이다. [수정 전 브라우저 실패와 재시험](runs/20261129-module-refresh.md)

@@ -10,9 +10,13 @@ full Agent Monitor의 `GET /api/v1/config/modules`는 `{version, modules}`를 �
 
 서버는 `dashboard.db`의 기존 `meta` 테이블에 `plugin_module_catalog` JSON을 원자 저장한다. DB schema 이전은 없다. 현재 버전과 `expected_version`이 다르면409 `VERSION_CONFLICT`다. 같은 버전에서 같은 목록을 게시하면 버전을 증가시키지 않는다. 응답을 잃었으면 최신 목록과 버전을 읽고 같은 값인지 확인한다. CAS 충돌을 무조건 덮어쓰지 않는다.
 
-참조 `BspPluginClient.module_catalog()`와 `publish_modules(modules, expected_version=...)`를 사용한다. 회사 플러그인은 자신의 영속 모듈 목록을 `ModuleSpec`으로 매핑해 연결·목록 변경 시 게시해야 한다. 현재 저장소에는 실제 회사 플러그인 저장소나 등록 callback이 없으므로 그 연결은 현지 adapter 작업이다.
+참조 `BspPluginClient.module_catalog()`와 `publish_modules(modules, expected_version=...)`를 사용한다. 회사 플러그인은 `bsp list_modules --available --json`을 실행하고, JSON 결과를 `ModuleSpec` 목록으로 변환해 연결·목록 변경 시 게시한다. 현재 저장소에는 실제 회사 플러그인 저장소나 등록 callback이 없으므로 그 연결은 현지 adapter 작업이다.
 
 ## 화면과 저장
+
+**모듈 목록 최신화**는 `GET /api/v1/config/modules`를 즉시 다시 보낸다. 화면에 요청 경로, 직전 성공 조회와 이번 조회의 버전, stable key 기준으로 추가·제거·변경·동일한 이름을 표시한다. 변경된 이름·그룹·대상 경로와 순서만 바뀐 경우를 구분한다. 회사 원본 CLI의 실행 이력은 이 응답에 포함되지 않는다. 수동 조회 결과는 다음 수동 조회까지 볼 수 있다. 오류와 10초 시간 초과는 원인을 표시하고 마지막 성공 목록과 편집 중 선택을 보존한다.
+
+후보가 0개거나 모두 선택된 경우 콤보박스에서 **직접 입력…**을 선택해 이름을 추가할 수 있다. 조회 실패 시에도 직접 입력란과 삭제 확인을 사용할 수 있다. 한 개 남은 모듈을 교체하려면 새 모듈을 먼저 추가한 뒤 기존 모듈을 삭제하고 **설정 저장**을 누른다.
 
 - 환경 설정의 모듈 이름과 추가 항목은 플러그인 후보를 선택하는 콤보박스다. 선택 시 이름·stable key·대상 경로와 기본 그룹을 함께 가져오고 그룹은 별도로 선택할 수 있다.
 - 3초 single-flight 조회·비활성 중단·복귀 시 조회를 사용한다. 새 목록은 선택지를 갱신하며 편집 중 값은 바꾸지 않는다. 저장은 기존 `/config` version CAS를 사용하고 새 작업부터 적용한다.
