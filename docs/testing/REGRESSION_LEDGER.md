@@ -690,3 +690,14 @@ RQ-85/86 · T-320/323. 수정 `7e2fc75`, 전달 `d47286a`. `377832f`에서 현�
 ## REG-0144 · 게시된 후보가 없는 모듈 콤보박스와 수동 조회 결과 누락
 
 RQ-75 · T-288. 후보가 0개이면 추가 콤보박스를 비활성화했고 사용자가 후보를 즉시 조회하거나 갱신 내용을 확인할 수 없었다. 화면에서는 마지막 모듈까지 삭제할 수 있어 저장 시 서버의 최소 한 개 조건과 충돌했다. 수정 커밋은 `df24fcc15fd0229e488e878a115e087bf5180330`이다. [수정 전 브라우저 실패와 재시험](runs/20261129-module-refresh.md)
+
+## REG-0145~0148 · 회사 플러그인 연동 실패 복구
+
+수정 커밋 `9f889c7`. T-325 재시험 실행 ID `20261129-plugin-input-guards`. [원본 재현·회귀 근거](runs/20261129-plugin-input-guards.md)
+
+| ID | 재현과 원인 | 방지 시험 |
+|---|---|---|
+| REG-0145 | 개인 프로젝트 미리보기 후 설치 경로·이미지·TC를 바꾸면 CLI가 입력을 다시 조립하여 다른 Run을 접수했다. | test_personal_flash_preview_guards_the_submitted_inputs |
+| REG-0146 | 활성 퓨징 시 비상 종료가 단계 검사 없이 프로세스 종료 함수에 도달했다. | test_emergency_refuses_active_flash_before_any_termination, 감독 중인 프로세스 쓰기 잠금 및 판독 불능 DB 시험 |
+| REG-0147 | 비대화형 SSH stdout에 앞선 배너가 있으면 정상이던 identity·설정·리스너 출력을 해석하지 못했다. | test_probe_rejects_unverified_output, test_remote_listener_inspection, test_read_bound_linux_tc_settings_when_monitor_and_plugin_are_offline |
+| REG-0148 | 새 오류 DB에 이전 after를 적용하면 빈 페이지가 같은 이전 cursor를 돌려줬다. | test_error_poll_recovers_from_replaced_database, 공통 HTTP 조회 및 이력 reset 시 epoch 교체 시험 |

@@ -214,3 +214,7 @@ RQ-75/76의 모듈 후보 서버/플러그인 계약 → Dashboard 콤보박스�
 ## 2026-11-19 · 직결 보드 커넥터 · 자율 실행 · 양방향 진단 (RQ-77~81 · D-83)
 
 플러그인 ↔ Windows 보드 커넥터 직결(`SSH -R` 8771 단독 완료), 보드 커넥터 자율 번들 실행·첫 실패 중단 래치, 양방향 연결 실패 진단, `Agent Monitor` 관제+안전 제어 전환은 [직결 상세 설계](../design/DIRECT_CONNECTOR_ARCHITECTURE.md) Unit 1~6 순서로 로컬 구현 및 모의 시험(`T-291`~`T-304` PASS, 실장비/회사 인수 `T-305` NOT_RUN)을 완료하고 [PORT-013](../porting/PORT-013.md)과 [구현 검증 기록](../testing/runs/20261119-direct-connector-implementation.md)([설계 기록](../testing/runs/20261119-direct-connector-design.md))에 등록했다. 기존 `D-48` `/v1/flash-tests`, `D-82`, BSP 업그레이드 게이트는 유지한다.
+
+## 회사 플러그인 실패 복구 후속
+
+RQ-71/77/81/85 · 입력 확인 및 퓨징 보호 → SSH 프레이밍·오류 스트림 복구 → Windows/Linux 패키지 계약과 운영 문서 대조. [T-325 실행 기록](../testing/runs/20261129-plugin-input-guards.md)
