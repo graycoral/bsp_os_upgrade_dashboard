@@ -359,6 +359,8 @@ def execute_direct(direct, argv, *, source_root=None, project=None, project_root
         op = args.operation
         if args.tc_path is not None and (op not in {'preview', 'prepare', 'run'} or args.pattern or args.module):
             raise ValueError('--tc-path is for a path-based preview, prepare or run')
+        if args.preview_revision is not None and (shared or op != 'run' or not args.flash):
+            raise ValueError('--preview-revision requires personal test run --flash')
         if args.flash and op not in {'preview', 'run', 'prepare', 'send'}:
             raise ValueError('--flash requires test preview, run, prepare or send')
         if (args.installer is not None or args.flash_profile is not None) and not args.flash:
@@ -446,8 +448,10 @@ def execute_direct(direct, argv, *, source_root=None, project=None, project_root
                 emit(summary)
                 return 0
             if op == 'preview':
-                emit(direct.preview_run(**options))
+                emit(direct.preview_run(project=project_label, **options))
                 return 0
+            if args.preview_revision is not None:
+                options['preview_revision'] = args.preview_revision
             run = direct.start_run(project=project_label, **options)
             if args.no_follow:
                 emit(run)

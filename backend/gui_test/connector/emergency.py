@@ -1,5 +1,7 @@
 """Stop recorded local processes, then inspect their server-side listener."""
+from contextlib import ExitStack, closing, contextmanager
 import json
+import sqlite3
 
 from ..execution import launch
 from ..execution.force_stop import StopResidue, atomic_record, recorded_process_alive, stop_recorded
@@ -42,10 +44,45 @@ def _verify_legacy_ssh(active, stopped):
                            '같은 계정에서 다시 실행하세요.') from exc
 
 
+@contextmanager
+def guard_flash_stop(runtime):
+    """Fence new BAT launches and inspect execution records before signalling any process."""
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(LaunchLock(runtime / 'flash-write.lock'))
+        except RuntimeError as exc:
+            raise RuntimeError('FORCE_STOP_BLOCKED: FLASHING 쓰기 또는 종료 확인이 진행 중입니다.') from exc
+        db = _plain_path(runtime / 'executions.db')
+        if db.exists():
+            try:
+                connection = stack.enter_context(closing(sqlite3.connect(db.as_uri() + '?mode=rw', uri=True, timeout=2)))
+                # Older Hosts persist the phase before starting a BAT. Hold the writer
+                # reservation until all stop signals have been issued.
+                connection.execute('BEGIN IMMEDIATE')
+                tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if 'jobs' not in tables:
+                    raise ValueError('Missing jobs table')
+                if 'connector_runs' in tables and connection.execute(
+                    "SELECT 1 FROM connector_runs WHERE state='FLASHING' LIMIT 1"
+                ).fetchone():
+                    raise RuntimeError('FORCE_STOP_BLOCKED: FLASHING 작업 중입니다. 종료 확인 후 다시 시도하세요.')
+                if 'connector_run_attempts' in tables and connection.execute(
+                    "SELECT 1 FROM connector_run_attempts WHERE phase='FLASHING' AND state='RUNNING' LIMIT 1"
+                ).fetchone():
+                    raise RuntimeError('FORCE_STOP_BLOCKED: FLASHING 작업 중입니다. 종료 확인 후 다시 시도하세요.')
+                for data, in connection.execute('SELECT data FROM jobs'):
+                    job = json.loads(data)
+                    if job.get('phase') == 'FLASHING' or (job.get('process_receipt') or {}).get('state') in {'RUNNING', 'UNKNOWN'}:
+                        raise RuntimeError('FORCE_STOP_BLOCKED: FLASHING 프로세스의 종료를 확인하세요.')
+            except (sqlite3.Error, ValueError, AttributeError, TypeError) as exc:
+                raise RuntimeError('FORCE_STOP_BLOCKED: 퓨징 실행 기록을 확인할 수 없습니다.') from exc
+        yield
+
+
 def force_stop(home):
     home = _plain_path(home)
     runtime = home / 'runtime'
-    with LaunchLock(runtime / 'connector-start.lock'):
+    with LaunchLock(runtime / 'connector-start.lock'), guard_flash_stop(runtime):
         endpoints = []
         try:
             result = _check_profile(home, inspect_only=False, endpoints=endpoints)

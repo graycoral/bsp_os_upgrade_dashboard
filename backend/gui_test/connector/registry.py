@@ -20,6 +20,8 @@ class ConnectorRegistry:
         self.clock = clock
         with self.connection() as c:
             c.execute('CREATE TABLE IF NOT EXISTS connector_errors(seq INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT UNIQUE NOT NULL, data TEXT NOT NULL)')
+            c.execute('CREATE TABLE IF NOT EXISTS error_stream(id INTEGER PRIMARY KEY CHECK(id=1), epoch TEXT NOT NULL)')
+            c.execute('INSERT OR IGNORE INTO error_stream VALUES(1, lower(hex(randomblob(16))))')
             c.execute('CREATE TABLE IF NOT EXISTS console_projection(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)')
             c.execute('CREATE TABLE IF NOT EXISTS registration(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)')
             c.execute('CREATE TABLE IF NOT EXISTS direct_cache(id INTEGER PRIMARY KEY CHECK(id=1), data_json TEXT NOT NULL, updated_at REAL NOT NULL)')
@@ -116,10 +118,17 @@ class ConnectorRegistry:
                 if any(link.get('run_id')==run_id for link in json.loads(data).get('links',[])):
                     c.execute('DELETE FROM connector_errors WHERE seq=?',(seq,))
 
-    def errors(self, after=0):
+    def errors(self, after=0, epoch=None):
         with self.connection() as c:
+            c.execute('BEGIN')
+            current = c.execute('SELECT epoch FROM error_stream WHERE id=1').fetchone()[0]
+            high = c.execute("SELECT seq FROM sqlite_sequence WHERE name='connector_errors'").fetchone()
+            reset = (epoch is not None and epoch != current) or after > (high[0] if high else 0)
+            if reset:
+                after = 0
             rows = c.execute('SELECT seq,data FROM connector_errors WHERE seq>? ORDER BY seq LIMIT 100', (after,)).fetchall()
-        return {'events': [dict(json.loads(data), seq=seq) for seq, data in rows], 'cursor': rows[-1][0] if rows else after}
+        return {'events': [dict(json.loads(data), seq=seq) for seq, data in rows], 'cursor': rows[-1][0] if rows else after,
+                'cursor_reset': reset, 'epoch': current}
 
     def recent_errors(self):
         """Bounded newest window for a mirror; cursor consumers retain errors()."""

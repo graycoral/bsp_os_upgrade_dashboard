@@ -54,7 +54,7 @@ RESET_TABLES = {
                      'decision_candidates', 'scope_holds', 'orchestration_triggers', 'orchestration_runs',
                      'orchestration_proposals', 'coordinator_lanes', 'launch_receipts'},
     'runs.db': {'runs', 'reservations', 'commands', 'events', 'outbox'},
-    'connector-registry.db': {'connector_errors', 'direct_cache', 'manager_projection', 'manager_sessions', 'manager_commands'},
+    'connector-registry.db': {'error_stream', 'connector_errors', 'direct_cache', 'manager_projection', 'manager_sessions', 'manager_commands'},
     'shared-settings.db': set(),
 }
 SHARED_SETTINGS_TABLES = {'shared_settings', 'timeouts', 'command_profiles', 'sources', 'storage_policy', 'connector_preferences'}
@@ -147,6 +147,8 @@ def clear_runtime_records(runtime, plan):
                 connection.execute('BEGIN IMMEDIATE')
                 for table in item['tables']:
                     connection.execute('DELETE FROM "' + table + '"')
+                if 'error_stream' in item['tables']:
+                    connection.execute('INSERT INTO error_stream VALUES(1, lower(hex(randomblob(16))))')
                 if item['documents']:
                     connection.executemany('DELETE FROM documents WHERE kind=?', [(kind,) for kind in sorted(RESET_DOCUMENTS)])
 
@@ -202,6 +204,8 @@ def archive_idle_records(runtime, backup_root, record_backup):
                 connection = connections[item['path']]
                 for table in item['tables']:
                     connection.execute('DELETE FROM "'+table+'"')
+                if 'error_stream' in item['tables']:
+                    connection.execute('INSERT INTO error_stream VALUES(1, lower(hex(randomblob(16))))')
                 if item['documents']:
                     connection.executemany('DELETE FROM documents WHERE kind=?', [(kind,) for kind in sorted(RESET_DOCUMENTS)])
             for connection in connections.values():

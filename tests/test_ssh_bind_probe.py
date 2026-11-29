@@ -401,6 +401,7 @@ def exercise_monitor_link(tmp_path, monkeypatch, stack, supervisor, attempts, re
 @pytest.mark.parametrize(('payload', 'expected'), [
     (b'{"schema_version":"direct-connector-v1","service":"unrelated","runner_id":"local"}\n200', False),
     (b'{"schema_version":"direct-connector-v1","service":"bsp-board-connector","runner_id":"other"}\n200', False),
+    (b'{"schema_version":"direct-connector-v1","service":"bsp-board-connector","runner_id":"local"}\n200', True),
     (b'{}\n302', False),
     (b'bad JSON\n200', False),
     (b'forced command only', None),
@@ -412,7 +413,9 @@ def test_probe_rejects_unverified_output(tmp_path, payload, expected):
     from backend.gui_test.connector.ssh_tunnel import probe_remote_identity
 
     fake = tmp_path / 'response'
-    fake.write_bytes(payload)
+    # The SSH account prints an arbitrary banner before our command frame.
+    marker = 'bsp-identity-' + 'a' * 24
+    fake.write_bytes(b'company banner' + ('\n' + marker + '\n').encode() + payload)
     ssh = subprocess.Popen
     argv_seen = []
 
@@ -421,7 +424,7 @@ def test_probe_rejects_unverified_output(tmp_path, payload, expected):
         return ssh([sys.executable, '-c',
                     'import sys; sys.stdout.buffer.write(open(sys.argv[1], "rb").read())', str(fake)], **kwargs)
 
-    with patch('backend.gui_test.connector.ssh_tunnel.subprocess.Popen', run_fixture):
+    with patch('backend.gui_test.connector.ssh_tunnel.subprocess.Popen', run_fixture), patch('secrets.token_hex', return_value='a' * 24):
         result, _ = probe_remote_identity('ssh', {'account': 'bsp', 'server': 'linux', 'ssh_key': 'test key'},
                                           2222, 18771, 'local', 2, lambda: False)
     assert result is expected
@@ -450,7 +453,7 @@ def test_remote_listener_inspection(tmp_path, monkeypatch, ss_result, expected):
         assert 'ClearAllForwardings=yes' in argv and '-R' not in argv and '-L' not in argv
         assert 'StrictHostKeyChecking=yes' in argv and '2222' in argv and 'lab@linux' in argv
         kwargs['env']['PATH'] = str(tmp_path) + os.pathsep + kwargs['env'].get('PATH', '')
-        return popen(['/bin/sh', '-c', argv[-1] if ss_result is not None else 'true'], **kwargs)
+        return popen(['/bin/sh', '-c', 'echo company-banner; ' + (argv[-1] if ss_result is not None else 'true')], **kwargs)
     monkeypatch.setattr(subprocess, 'Popen', run)
     report = probe_remote_listener({'server': 'linux', 'account': 'lab', 'ssh_key': 'private-key-path',
                                     'ssh_port': 2222, 'remote_runner_port': 18771})
@@ -626,7 +629,7 @@ def test_read_bound_linux_tc_settings_when_monitor_and_plugin_are_offline(tmp_pa
     def remote(argv, **kwargs):
         assert 'ClearAllForwardings=yes' in argv and 'StrictHostKeyChecking=yes' in argv
         kwargs['env'] = dict(kwargs['env'], HOME=str(home))
-        return real_popen(['/bin/sh', '-c', argv[-1]], **kwargs)
+        return real_popen(['/bin/sh', '-c', 'echo company-banner; ' + argv[-1]], **kwargs)
     monkeypatch.setattr(subprocess, 'Popen', remote)
     monitor_port = free_port()
     cfg = {'server':'linux', 'account':'qa'}

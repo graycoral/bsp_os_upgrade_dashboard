@@ -136,9 +136,12 @@ class PluginClient:
             raise TestError('Console identity mismatch', 'RUNNER_CHANGED')
         return value
 
-    def connector_errors(self, after=0):
+    def connector_errors(self, after=0, *, epoch=None):
         if type(after) is not int or after < 0: raise ValueError('Invalid error cursor')
-        return self.request('GET', '/api/v1/gui-test/live/connector/errors?after=' + str(after))
+        query = {'after': after}
+        if epoch is not None:
+            query['epoch'] = epoch
+        return self.request('GET', '/api/v1/gui-test/live/connector/errors?' + urlencode(query))
 
     def health(self, *, attempt=1, correlation_id=None):
         started = self.clock()

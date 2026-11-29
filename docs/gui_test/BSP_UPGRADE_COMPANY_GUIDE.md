@@ -1,5 +1,12 @@
 # 회사 BSP 업그레이드 플러그인 GUI Test 적용 및 사용 안내
 
+## 연결 방식별 운영
+
+직결 Run은 SSH 단절 후 Windows에서 계속 실행하며 FAIL 시 분석 대기에 들어간다. 기존 windows-http 실행기에서는 lease 만료 시 종료 절차를 수행한다. [출력 한도와 분석 인계](BOARD_CONNECTOR_EXECUTION.md)
+
+Runner가 교체되면 대상 Windows의 식별자를 확인한 뒤 개인 모드에서 `connector rebind --runner-id ID`를 실행한다. 보드가 `MANUAL_CONTROL`이고 `SERIAL_BUSY`이면 해당 PuTTY 창을 닫고 다시 확인한다. `ATTESTATION_REQUIRED`이면 TC 결과와 BSP 반영 보류를 따로 표시하고 현재 job에서 수동 장비시험 결과를 입력한다. [회사 실행 절차](../agents/BOARD_CONNECTOR_PLUGIN_WORKFLOW.md)
+
+
 전체 대시보드와 보드 커넥터 GUI를 함께 쓰는 구성은 [연동 절차와 연결도](TEST_BOARD_CONNECTOR_GUI.md#플러그인대시보드-연동)를 따른다. 아래 standalone 서비스 설치 절차는 별도 서비스 구성을 사용할 때 적용한다.
 
 현재 Windows 사용자는 플러그인과 같은 고정 커밋의 전체 소스 또는 전체 전달 폴더를 받아 루트 **`board-connector.cmd`**를 실행한다. [받는 위치·설치·실행 안내](TEST_BOARD_CONNECTOR_GUI.md#어디서-받아-실행하는가)를 따른다. Linux 플러그인 설치가 Windows 다운로드·설치까지 수행하는 것은 아니다. 회사 담당자는 설치 hook·배포 경로·UI 연결을 회사 구조에 연결한다.

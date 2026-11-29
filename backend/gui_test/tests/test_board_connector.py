@@ -239,6 +239,9 @@ def test_plugin_bootstrap_reads_same_inventory_and_errors_before_tc_setup(tmp_pa
     assert plugin.board_console()['runner_id']==host.identity
     errors=plugin.connector_errors(); assert errors['events'][0]['code']=='OBSERVER_NOT_CONFIGURED'
     assert plugin.connector_errors(errors['cursor'])['events']==[]
+    assert not plugin.connector_errors(errors['cursor'], epoch=errors['epoch'])['cursor_reset']
+    replay = plugin.connector_errors(errors['cursor'], epoch='old-db')
+    assert replay['cursor_reset'] and replay['events'] == errors['events']
     assert client.get('/api/v1/gui-test/live/connector/inventory').status_code==200
     assert client.get('/api/v1/config',headers={'X-Bsp-Service':'plugin'}).status_code==403
     assert client.post('/api/v1/gui-test/live/runs',json={},headers={'X-Bsp-Service':'plugin'}).status_code==403
@@ -360,6 +363,8 @@ def test_durable_error_ack_repoll_no_duplicate_and_stale_history(tmp_path,hardwa
     events=registry.errors();assert len(events['events'])==1
     acked=host.console.projection(error_after=first['error_cursor'])
     assert acked['error_events']==[] and acked['errors']
+    reset = host.console.projection(epoch='previous-host', error_after=first['error_cursor'])
+    assert reset['error_cursor_reset'] and reset['error_events'] == first['error_events']
     registry.save_console(acked);registry.save_console(acked)
     assert registry.errors()==events
     assert registry.console()['fresh'] and registry.console()['received_at']==100
@@ -551,3 +556,21 @@ def test_qt_shows_path_run_steps_without_projection(tmp_path):
         window.close()
         QThreadPool.globalInstance().waitForDone(5000)
         app.processEvents()
+
+
+def test_error_poll_recovers_from_replaced_database(tmp_path):
+    from backend.gui_test.connector.registry import ConnectorRegistry
+    def create(name, count):
+        registry = ConnectorRegistry(tmp_path / name)
+        with registry.connection() as db:
+            db.executemany('INSERT INTO connector_errors(event_id,data) VALUES(?,?)',
+                           [(str(i), '{}') for i in range(count)])
+        return registry
+    old = create('old', 4).errors()
+    new = create('new', 1)
+    reset = new.errors(old['cursor'])
+    assert reset['cursor_reset'] and [e['seq'] for e in reset['events']] == [1]
+    assert new.errors(reset['cursor'])['events'] == []
+    newer = create('larger', 5)
+    replay = newer.errors(old['cursor'], epoch=old['epoch'])
+    assert replay['cursor_reset'] and len(replay['events']) == 5

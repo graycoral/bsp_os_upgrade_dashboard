@@ -61,9 +61,14 @@ class ConsoleHub:
             selected=pending[-limit:] if after==0 or reset else pending[:limit]
             cursor=selected[-1]['seq'] if selected else self.seq
             with sqlite3.connect(self.host.db) as c:
+                c.execute('BEGIN')
+                high = c.execute("SELECT seq FROM sqlite_sequence WHERE name='connector_console_errors'").fetchone()
+                reset_errors = reset or error_after > (high[0] if high else 0)
+                if reset_errors:
+                    error_after = 0
                 events=c.execute('SELECT seq,data FROM connector_console_errors WHERE seq>? ORDER BY seq LIMIT 100',(error_after,)).fetchall()
             return dict(self.snapshot, records=selected,cursor=cursor,snapshot_seq=self.seq,
-                        error_events=[dict(json.loads(data),source_seq=seq) for seq,data in events],error_cursor=events[-1][0] if events else error_after,
+                        error_cursor_reset=reset_errors, error_events=[dict(json.loads(data),source_seq=seq) for seq,data in events],error_cursor=events[-1][0] if events else error_after,
                         retained_from=retained,reset=reset,delivery_gap=not reset and after>0 and after<retained-1,
                         history_truncated=len(pending)>len(selected),more=bool(pending and cursor<pending[-1]['seq']))
 

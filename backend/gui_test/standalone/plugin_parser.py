@@ -41,6 +41,7 @@ def command_parser(*, direct=False):
         test.add_argument('--tc-path', help='TC root-relative path for the board connector (default: explicitly supplied root)')
         test.add_argument('--build')
         test.add_argument('--file', type=Path)
+        test.add_argument('--preview-revision', help='개인 모드 퓨징 미리보기에서 반환한 입력 버전')
         test.add_argument('--flash', action='store_true', help='퓨징 요청에 저장한 BAT와 프로파일 사용')
     test.add_argument('--follow', action='store_true'); test.add_argument('--no-follow', action='store_true')
     test.add_argument('--stream', default='stdout'); test.add_argument('--action', default='MARK_ABORTED'); test.add_argument('--reason', default='')

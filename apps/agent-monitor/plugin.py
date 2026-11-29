@@ -21,7 +21,7 @@ sharing import --credential-file FILE [--sharing-host-socket PATH | --trust-prot
 task create --monitor-id ID [--label PROJECT] | task list
 --task TASK task open | --task TASK monitor open  (use the same task ID for all commands in the window)
 settings [show / export / import / connector / profiles]
-test list | preview [--flash] | run [--flash] [--no-follow] | watch [ID] [--json] | runs | status [ID] [--json]
+test list | preview [--flash] | run [--flash [--preview-revision HASH]] [--no-follow] | watch [ID] [--json] | runs | status [ID] [--json]
 test logs [ID] [--follow] | pause/resume/cancel/reconcile [ID] | analyze [ID]
 export --output NEW_DIRECTORY [--without-ui] [--without-agent-instructions] | verify PACKAGE_DIRECTORY [--pristine]
 Global options before commands: --home PATH --runtime PATH --project KEY --project-root PATH --state-dir PATH --monitor-port PORT (--port alias) --connector-port PORT --task TASK (or BSP_PLUGIN_TASK_ID)
@@ -180,6 +180,13 @@ def main(argv=None):
             module_parser().parse_args(command[1:])
         elif command != ['monitor', 'status']:
             parsed = parse_direct_args(command)
+            diagnostic = ((parsed.command == 'settings' and parsed.operation == 'show')
+                          or (parsed.command == 'connect' and (parsed.read_only or parsed.diagnose)))
+            if diagnostic and not shared and options.runtime is not None and not options.runtime.is_dir():
+                print(json.dumps({'state': 'ERROR', 'code': 'RUNTIME_NOT_FOUND',
+                                  'message': f'지정한 기존 Linux runtime 폴더를 확인하세요: {options.runtime}'},
+                                 ensure_ascii=False), file=sys.stderr)
+                return 1
             if parsed.command == 'sharing':
                 transport = transport_options(parsed.sharing_host_socket, parsed.sharing_host_socket_owner_uid,
                                               parsed.trust_protected_loopback)

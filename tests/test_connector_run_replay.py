@@ -682,3 +682,63 @@ def test_kernel_capture_reports_failure_without_returning_raw_errors(monkeypatch
         return subprocess.CompletedProcess(command, 1, b'', (diagnostic + '\npassword=secret-value').encode())
     monkeypatch.setattr(subprocess, 'run', run)
     assert failure_evidence.kernel_tail('adb', 'board') == {'status': expected}
+
+
+@pytest.mark.parametrize('changed', ['installer', 'bytes', 'tc', 'none', 'path', 'two-previews'])
+def test_personal_flash_preview_guards_the_submitted_inputs(board, tmp_path, changed):
+    from backend.gui_test.standalone.plugin_commands import execute_direct
+    host, http, _ = board
+    host.path_run['board_a'] = 'B1'
+    tc = tmp_path / 'tc'
+    tc.mkdir()
+    case_root = tc / 'python3' if changed == 'path' else tc
+    case_root.mkdir(exist_ok=True)
+    script = case_root / 't1.py'
+    script.write_text("print('Test Result: PASS')\n")
+    for name in ('A', 'B'):
+        folder = tmp_path / 'images' / name
+        folder.mkdir(parents=True)
+        (folder / 'flash_all.bat').write_bytes(b'@echo FLASH OK\r\n')
+        (folder / 'boot.img').write_text(name)
+
+    def client():
+        return DirectConnectorClient(client=http, runtime_dir=tmp_path / 'linux', project='P')
+    direct = client()
+    def save(name):
+        current = direct.store.read()
+        direct.store.save({'expected_revision':current['revision'], 'integration':current['integration'] | {
+            'tc_root':str(tc), 'source_roots':[str(tc)], 'installer_roots':[str(tmp_path / 'images')],
+            'installer_path':str(tmp_path / 'images' / name / 'flash_all.bat'), 'flash_profile':'default'},
+            'timeouts':{}})
+    save('A')
+    direct.store.save_command_profile('default', example('tc_only')['command_snapshot']['template'])
+    args = ['--flash'] if changed == 'path' else ['--flash', '--pattern', 't1.py']
+    output = []
+    execute_direct(direct, ['test', 'preview', *args], project='P', emit=output.append)
+    if changed in ('installer', 'two-previews'):
+        save('B')
+    elif changed == 'bytes':
+        (tmp_path / 'images/A/boot.img').write_bytes(b'new')
+    elif changed == 'tc':
+        script.write_text("print('new')\n")
+    run_args = ['test', 'run', *args, '--no-follow']
+    if changed == 'two-previews':
+        first = output[-1]['preview_revision']
+        execute_direct(client(), ['test', 'preview', *args], project='P', emit=output.append)
+        second = output[-1]['preview_revision']
+        assert first != second
+        for extra in ([], ['--preview-revision', first]):
+            with pytest.raises(TestError) as rejected:
+                execute_direct(client(), run_args + extra, project='P', emit=output.append)
+            assert rejected.value.code == 'PREVIEW_CHANGED'
+        assert not http.get(ROUTE).json()['runs']
+        execute_direct(client(), run_args + ['--preview-revision', second], project='P', emit=output.append)
+        assert len(http.get(ROUTE).json()['runs']) == 1
+    elif changed in ('none', 'path'):
+        execute_direct(client(), run_args, project='P', emit=output.append)
+        assert len(http.get(ROUTE).json()['runs']) == 1
+    else:
+        with pytest.raises(TestError) as rejected:
+            execute_direct(client(), run_args, project='P', emit=output.append)
+        assert rejected.value.code == 'PREVIEW_CHANGED'
+        assert http.get(ROUTE).json()['runs'] == []

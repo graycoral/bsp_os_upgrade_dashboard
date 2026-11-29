@@ -63,6 +63,14 @@
       "changes": [
         "Opt-in shared connectors assign Runs to registered tasks. Windows operators can hand off a Run. Linux task credentials and Monitor views are scoped to the selected task. Personal profiles keep their existing behavior."
       ]
+    },
+    {
+      "contract_version": "2026-11-29.3",
+      "review_base": "a071207",
+      "changes": [
+        "Personal flash previews pin the Runner, source, installer, target boards and execution options. A changed preview requires its preview_revision or an explicit prepare/send. The Host continues to enforce registered inputs in shared mode.",
+        "Windows emergency stop checks flash ownership. Connector error polling accepts an epoch and reports cursor resets."
+      ]
     }
   ]
 }

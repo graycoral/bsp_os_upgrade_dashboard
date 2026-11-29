@@ -1,5 +1,13 @@
 # 회사 bsp-upgrade 플러그인 연동 요청서
 
+## 회사 퓨징·TC 인수 항목
+
+- 승인 화면에는 `test prepare --flash --build BUILD --file FILE`의 보드, BAT와 이미지 SHA-256을 표시하고 승인 후 같은 파일로 `test send --flash --file FILE`을 실행한다. 여러 창을 쓰는 설치는 PORT-021 공유 모드와 창별 task ID를 확인한다.
+- 회사 BAT는 입력 대기 없이 종료하고 대상 지정에 `%ANDROID_SERIAL%`을 사용한다. 실패 종료 코드와 부팅 근거를 확인한다. 일반 취소는 Run 취소를 호출하고 타임아웃은 Run 상태를 조회한다. 두 경로에서 Windows `--force-stop` 자동 호출을 금지한다.
+- 대표 이미지에서 부팅 후 UART→ADB 진입 절차와 대상 시리얼을 확인한다. Linux TC에는 쓰기 가능한 `/data/local/tmp`, 필요한 경우 `python3`, 셸 스크립트의 LF 개행, 상대경로 보조 파일 배치가 필요하다.
+- 개인 모드에서 명시한 기존 `--runtime` 경로가 없어 `RUNTIME_NOT_FOUND`가 나오면 설치 계정과 경로를 확인한다. [직결 운영 계약](BOARD_CONNECTOR_PLUGIN_WORKFLOW.md)
+
+
 여러 창을 연결하는 회사 어댑터는 창별 작업 ID를 보관하고 재시작 시 원래 작업에 다시 연결한다. Windows의 공유 모드 등록 및 회사 인수는 [PORT-021](../porting/PORT-021.md)을 따른다.
 
 ## 회사 플러그인 활성화 시 Agent Monitor 준비

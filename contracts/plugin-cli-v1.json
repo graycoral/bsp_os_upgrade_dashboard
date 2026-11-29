@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "interface": "plugin.py",
-  "contract_version": "2026-11-29.2",
+  "contract_version": "2026-11-29.3",
   "long_option_abbreviation": false,
   "global_option_position": "before_command",
   "global_options": {
@@ -118,7 +118,8 @@
       "--analysis-id": "string",
       "--failure-attempt": "string",
       "--json": "flag",
-      "--tc-path": "path"
+      "--tc-path": "path",
+      "--preview-revision": "string"
     },
     "modules list": {
       "-h": "flag",
@@ -688,6 +689,7 @@
       ],
       "effects": [
         "read",
+        "local_write",
         "windows_write",
         "network"
       ],
@@ -748,6 +750,7 @@
         "--installer",
         "--flash-profile",
         "--flash",
+        "--preview-revision",
         "--no-follow"
       ],
       "effects": [

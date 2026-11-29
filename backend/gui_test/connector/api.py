@@ -75,8 +75,8 @@ def router(manager):
         return registry.console()
 
     @api.get('/errors')
-    def errors(after: int = Query(0, ge=0)):
-        return manager.runner.registry.errors(after)
+    def errors(after: int = Query(0, ge=0), epoch: str | None = None):
+        return manager.runner.registry.errors(after, epoch)
 
     @api.get('/recent-executions')
     def recent_executions():

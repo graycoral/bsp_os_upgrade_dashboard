@@ -291,3 +291,11 @@ def test_instruction_free_package_cli_contract_and_signed_release(package, tmp_p
     assert subprocess.run([*verify, 'release-fixture'], capture_output=True).returncode != 0
     receipt.write_bytes(receipt.read_bytes() + b' ')
     assert subprocess.run([*verify, 'release-fixture'], capture_output=True).returncode != 0
+
+
+@pytest.mark.parametrize('command', [('settings', 'show'), ('connect', '--diagnose'), ('connect', '--watch', '--read-only')])
+def test_diagnostic_explicit_missing_runtime(tmp_path, command):
+    runtime = tmp_path / 'mistyped'
+    response = cli(ROOT / 'apps/agent-monitor/plugin.py', '--home', tmp_path / 'home', '--runtime', runtime, *command)
+    assert response.returncode == 1 and 'RUNTIME_NOT_FOUND' in response.stderr
+    assert not runtime.exists()

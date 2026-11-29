@@ -1,0 +1,23 @@
+# PORT-022 · 퓨징 입력 확인, 비상 종료와 커넥터 조회 복구
+
+기준은 PORT-021을 포함한 원본 `a071207`이다. Linux 참조 CLI와 Windows 커넥터를 같은 소스로 갱신한다. 구형 Windows Host 또는 이미 복사해 둔 비상 종료 스크립트에는 새 퓨징 보호가 없으므로 Windows 담당자가 두 버전을 함께 확인한다.
+
+| 회사 적용 위치 | 변경 내용 |
+|---|---|
+| 패키지 루트 `plugin.py`, 내부 `agent-monitor/apps/agent-monitor/`, `agent-monitor/backend/gui_test/standalone/`, `agent-monitor/contracts/` | CLI 계약 2026-11-29.3. 개인 모드 퓨징 미리보기가 실제 보드·소스·설치물·프로파일을 확인하고 입력 버전을 반환한다. 여러 창에서 실행할 때 회사 화면이 받은 버전을 같은 프로젝트의 실행에 전달한다. 공유 모드는 PORT-021의 작업별 승인을 계속 사용한다. |
+| Windows 커넥터 소스의 `backend/gui_test/connector/{emergency,ssh_tunnel,console}.py`, `backend/gui_test/execution/flashing.py` | Windows 쓰기 잠금·실행 이력 검사, 종료 불명 프로세스의 쓰기 보호, SSH 응답 경계, Host 오류 재조회. |
+| 독립 복구 도구 `deliveries/connector-recovery/stop-board-connector.py` | 운영자가 별도 보관한 단일 파일도 교체한다. 임의의 비상 종료 자동화를 일반 취소와 연결하지 않는다. |
+| Linux `backend/gui_test/connector/{registry,api}.py`, `apps/agent-monitor/recovery.py` | 오류 스트림의 SQLite 세대와 이력 초기화 절차. 플러그인 조회자는 반환된 epoch와 cursor를 함께 보관한다. |
+
+## 적용과 데이터 복원
+
+유휴 상태에서 기존 설치 폴더, 프로필과 runtime을 보관한다. 기존 전달본은 [전달 목록](../../deliveries/README.md)에서 확인한다. 이 문서는 원본 변경의 이식 안내이며 회사 설치 커밋과 현지 경로는 회사 APPLIED.md에 기록한다.
+
+- 기존 오류 DB를 열면 `connector-registry.db`에 단일 행 `error_stream` 테이블을 추가한다. 이전 이벤트와 seq를 유지한다. 이력 초기화는 새 epoch를 발급한다. 정수 커서만 전송하는 구버전은 숫자가 역전된 경우 복구한다. 같은 DB 백업에서 복원한 뒤 번호가 다시 진행한 경우 운영자는 보관했던 커서를 초기화하고 event_id로 중복을 제거한다.
+- 개인 모드의 Linux runtime에는 프로젝트별 `flash-preview-*.json`과 동시 사용을 확인하는 잠금 파일을 둔다. 서로 다른 입력을 미리 본 프로젝트에서는 해당 화면에서 받은 `--preview-revision`을 지정한다. 퓨징 승인과 응답 유실 복구에는 [같은 파일의 prepare/send](PORT-018.md)를 사용한다. TC 단독 실행은 미리보기 버전을 요구하지 않는다.
+- Windows runtime의 `flash-write.lock`은 OS 잠금이다. 설치 프로세스의 종료를 감독하는 동안에도 잡고 있으며 파일의 존재 자체가 진행 중이라는 뜻은 아니다. 보호 차단 시 현재 Run과 시도의 종료 상태를 확인한다.
+- 롤백은 장비 유휴를 확인한 뒤 직전 패키지와 전환 전 DB·프로필을 함께 복원한다. 전환 후 실행 이력과 미확인 Run은 별도로 보존한다. 이전 복구 도구는 쓰기 중 중단을 차단하지 않으므로 버전을 구분한다.
+
+## 검증
+
+[원본 회귀 기록](../testing/runs/20261129-plugin-input-guards.md)과 [회사 인수 항목](../agents/BSP_UPGRADE_PLUGIN_REQUEST.md)을 따른다. 실제 회사 계정·Windows 프로세스·장비 퓨징 인수 결과는 현지에서 기록한다.

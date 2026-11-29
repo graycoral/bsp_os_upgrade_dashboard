@@ -492,10 +492,10 @@ class FlashService:
             return
         self.host.save(item)
 
-    def supervise(self, tree, capture, receipt):
+    def supervise(self, tree, capture, receipt, flash_lock=None):
         """Keep containment alive until natural exit, including after the caller returns UNKNOWN."""
         key = str(tree.process.pid) if hasattr(tree.process, 'pid') else str(id(tree))
-        self.supervised[key] = (tree, capture)
+        self.supervised[key] = (tree, capture, flash_lock)
         item = getattr(self.context, 'item', None)
         if item is not None:
             item['process_receipt'] = {'pid': key, 'state': 'UNKNOWN', 'argv': receipt['argv'], 'started_at': receipt['started_at']}
@@ -520,6 +520,8 @@ class FlashService:
                     try: self._save_item(item)
                     except Exception: pass
                 tree.close()
+                if flash_lock is not None:
+                    flash_lock.__exit__(None, None, None)
                 self.supervised.pop(key, None)
             except Exception:
                 # Retain references/handle on failed evidence collection.
@@ -532,6 +534,14 @@ class FlashService:
         self.host.threads.append(thread); thread.start()
 
     def run(self, argv, cwd, timeout, flashing=False, env=None):
+        from .launch import LaunchLock
+        flash_lock = None
+        if flashing:
+            flash_lock = LaunchLock(self.host.runtime / 'flash-write.lock')
+            try:
+                flash_lock.__enter__()
+            except RuntimeError as exc:
+                raise TestError('강제 종료 또는 다른 퓨징이 진행 중입니다.', 'FLASH_WRITE_BUSY', 409) from exc
         tree = capture = None; retained = False
         receipt = {'argv': list(argv), 'started_at': now()}
         try:
@@ -547,7 +557,7 @@ class FlashService:
                     raise TestError('Serial proxy lost execution data', 'SERIAL_PROXY_FAILED')
                 if time.monotonic() >= deadline or capture.snapshot()[1]:
                     if flashing:
-                        retained = True; self.supervise(tree, capture, receipt)
+                        retained = True; self.supervise(tree, capture, receipt, flash_lock)
                         raise UnknownHardware('Flash supervision limit reached; process retained without termination', 'HARDWARE_UNKNOWN')
                     stopped = tree.stop()
                     if not stopped:
@@ -568,7 +578,7 @@ class FlashService:
         except BaseException as exc:
             if flashing and tree is not None:
                 if not retained:
-                    retained = True; self.supervise(tree, capture, receipt)
+                    retained = True; self.supervise(tree, capture, receipt, flash_lock)
                 raise UnknownHardware('Flashing requires process and board reconciliation', 'HARDWARE_UNKNOWN') from exc
             try: stopped = tree is None or tree.stop()
             except Exception: stopped = False
@@ -576,7 +586,11 @@ class FlashService:
                 raise UnknownHardware('Process termination or flashed state requires reconciliation', 'HARDWARE_UNKNOWN') from exc
             raise
         finally:
-            if tree and not retained: tree.close()
+            if not retained:
+                if tree:
+                    tree.close()
+                if flash_lock is not None:
+                    flash_lock.__exit__(None, None, None)
 
     def devices(self, profile):
         result = self.run([profile['fastboot'], 'devices'], self.host.runtime, 10)

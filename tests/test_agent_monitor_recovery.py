@@ -883,6 +883,7 @@ def test_t254_reset_clears_resolved_mirror_tables_and_preserves_registration(mod
     runtime, _, _ = reset_fixture(manager, home)
     registry = ConnectorRegistry(runtime)
     ConnectorMirror(registry)
+    old_cursor = registry.errors()
     with registry.connection() as connection:
         connection.execute("INSERT INTO manager_projection VALUES(1, '{\"state\":\"CONNECTED\"}')")
         connection.execute("INSERT INTO manager_sessions VALUES('session-1')")
@@ -890,6 +891,7 @@ def test_t254_reset_clears_resolved_mirror_tables_and_preserves_registration(mod
             connection.execute('INSERT INTO manager_commands VALUES(?,?,?)',
                                (f'cmd-{idx}', f'key-{idx}', json.dumps({'command_id': f'cmd-{idx}', 'state': state})))
     assert manager.main(['reset', '--home', str(home), '--runtime', str(runtime)]) == 0
+    assert registry.errors(old_cursor['cursor'], old_cursor['epoch'])['cursor_reset']
     receipt = manager.read(home / 'runtime-reset.json')
     assert receipt['state'] == 'RESET'
     with sqlite3.connect(runtime / 'connector-registry.db') as connection:

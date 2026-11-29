@@ -243,7 +243,7 @@ _MAX_IDENTITY_BYTES = 65536
 
 def _read_probe(proc, timeout, cancelled):
     """Limit bytes even when a forced command ignores curl's size limit."""
-    limit = _MAX_IDENTITY_BYTES + 4  # newline and three-digit HTTP status
+    limit = _MAX_IDENTITY_BYTES + 4096  # bounded SSH banner, framing and HTTP status
     output = bytearray()
 
     def read_stdout():
@@ -271,12 +271,21 @@ def _read_probe(proc, timeout, cancelled):
     return bytes(output)
 
 
+def _probe_body(output, marker):
+    boundary = ('\n' + marker + '\n').encode('ascii')
+    banner, found, body = output.partition(boundary)
+    if not found or boundary in body or len(banner) > 4096:
+        raise ValueError('Missing or ambiguous SSH response boundary')
+    return body
+
+
 def probe_remote_identity(ssh_bin, cfg, ssh_port, remote_port, runner_id, timeout, cancelled):
     """Return match, mismatch, or None when the finite SSH probe has no usable HTTP result."""
     if not runner_id:
         return False, '현재 Windows Host의 runner_id 확인 대기 중입니다.'
     url = f'http://127.0.0.1:{int(remote_port)}/v1/identity'
-    command = (f"curl -q --noproxy '*' --silent --max-time 3 --max-filesize {_MAX_IDENTITY_BYTES} "
+    marker = 'bsp-identity-' + secrets.token_hex(12)
+    command = (f"printf '\\n%s\\n' {marker} && curl -q --noproxy '*' --silent --max-time 3 --max-filesize {_MAX_IDENTITY_BYTES} "
                f"--write-out '\\n%{{http_code}}' '{url}'")
     argv = _ssh_login_args(ssh_bin, cfg, ssh_port) + [
         '-o', 'ClearAllForwardings=yes', f"{cfg['account']}@{cfg['server']}", command,
@@ -292,6 +301,10 @@ def probe_remote_identity(ssh_bin, cfg, ssh_port, remote_port, runner_id, timeou
         return None, 'Linux identity 요청의 응답 크기, 실행 시간 또는 SSH 실행 상태를 확인하세요'
     if proc.returncode:
         return None, f'Linux identity 확인 명령 종료 코드 {proc.returncode} (SSH 원격 명령·curl·포트 확인)'
+    try:
+        output = _probe_body(output, marker)
+    except ValueError:
+        return None, 'Linux identity 확인 명령의 응답 경계를 확인할 수 없습니다.'
     body, _, status = output.rpartition(b'\n')
     if not status.isdigit() or len(status) != 3:
         return None, 'Linux 확인 명령에서 HTTP 상태를 수신하지 못했습니다'
@@ -338,6 +351,8 @@ def probe_remote_settings(ssh, cfg, ssh_port, dashboard_port, cancelled, *, runn
             # curl 7 means no connection to this fixed loopback listener. A live
             # HTTP service's authentication/authorization errors remain authoritative.
             command += f' || {{ rc=$?; [ "$rc" -eq 7 ] || exit "$rc"; echo {marker}; exec {read_db}; }}'
+        begin = 'bsp-settings-' + secrets.token_hex(12)
+        command = f"printf '\\n%s\\n' {begin} && {{ {command}; }}"
         argv = _ssh_login_args(ssh, cfg, ssh_port) + [
             '-o', 'ClearAllForwardings=yes', '-o', 'StrictHostKeyChecking=yes',
             f"{cfg['account']}@{cfg['server']}", shlex.join(['sh', '-c', command]),
@@ -357,7 +372,7 @@ def probe_remote_settings(ssh, cfg, ssh_port, dashboard_port, cancelled, *, runn
             }
             return {'settings_probe_error': issues.get(proc.returncode,
                     f'Linux 설정 조회 명령이 코드 {proc.returncode}로 종료됐습니다. SSH 원격 명령 허용 여부를 확인하세요.')}
-        body = data.decode('utf-8')
+        body = _probe_body(data, begin).decode('utf-8')
         offline = not pinned_service and body.startswith(marker + '\n')
         if offline:
             body = body.split('\n', 1)[1]
@@ -403,6 +418,8 @@ def probe_remote_listener(target):
                f"rows=$(LC_ALL=C ss -H -ltnp 'sport = :{port}') || exit 1; "
                f'if [ -z "$rows" ]; then echo {marker}-FREE; exit 0; fi; done; '
                f"echo {marker}-BUSY; printf '%s\\n' \"$rows\"")
+    begin = marker + '-BEGIN'
+    command = f"printf '\\n%s\\n' {begin} && {{ {command}; }}"
     try:
         env = external_environment()
         ssh = shutil.which('ssh', path=env.get('PATH'))
@@ -423,7 +440,7 @@ def probe_remote_listener(target):
             data = _read_probe(proc, 10, lambda: False)
         if proc.returncode:
             return report
-        lines = data.decode('utf-8', errors='replace').splitlines()
+        lines = _probe_body(data, begin).decode('utf-8', errors='replace').splitlines()
         if lines == [marker + '-FREE']:
             report['state'] = 'FREE'
         elif lines[:1] == [marker + '-BUSY']:

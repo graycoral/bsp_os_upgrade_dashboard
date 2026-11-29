@@ -1,5 +1,12 @@
 # Linux Dashboard + 보드 커넥터 (Windows)
 
+## 직결 Run과 기존 windows-http 실행
+
+직결 Run은 TC 실패 시 분석 대기로 전환한다. 분석 lease 만료 후 다른 분석기가 인계할 수 있고 운영자는 대기 중인 Run을 취소할 수 있다. SSH 단절 후에도 Windows가 수락한 Run은 계속된다. 직결 TC의 stdout과 stderr 합계 한도는 4 MiB다. 실패 요약은 끝부분만 포함하며, 앞부분은 해당 시도의 로그를 offset 0부터 조회한다. 보드별 dmesg가 TIMEOUT·PERMISSION_DENIED 등으로 끝나면 같은 Run 상태의 `attempts`에서 동일 `attempt_id`의 `console_evidence`를 확인한다. 관찰기가 확보한 시도의 증거만 사용한다.
+
+기존 windows-http 단독 실행의 10초 lease와 64 KiB 출력 제한은 아래 ‘중단·복구·소스 경계’ 절에 적용한다.
+
+
 ## TC 루트 실행과 ADB
 
 `test run --tc-root ROOT`의 ROOT는 세 폴더의 상위 Linux 디렉터리다. 기본 요청은 전체 루트이며 `--tc-path linux/network`처럼 ROOT 아래의 파일 또는 하위 폴더를 명시할 수도 있다. Host는 고정된 스냅샷의 다음 경로를 재귀 탐색한다.
@@ -136,6 +143,8 @@ CLI 마법사는 `--port 18771`로 보드 커넥터 포트만 바꿀 수 있다(
 일반 TC 실행·Run/Attempt·반복·FAIL Retry·리포트를 Dashboard에서 사용한다. **실제 BSP Job의 device_test 자동 완료는 미구현**이다. 이미지 동일성 증거·TC↔필수 사례 매핑·현행 Attempt 연결이 없으므로 이 모드에서는 Job 선택과 데모 Job 생성 UI를 제공하지 않는다. 기존 수동 장비 시험은 유지한다.
 
 ## 중단·복구·소스 경계
+
+이 절은 기존 windows-http 실행기 기준이다.
 
 - 공유 소스 파일·metadata 해시를 고정하고 매 Attempt 전에 재검사한다. Python 파일뿐 아니라 비숨김 보조 데이터도 로컬 snapshot에 복사한 뒤 실행한다. 소스가 바뀌면 이전 기준으로 새 TC를 실행하지 않는다.
 - `.git`, `.venv`, `venv`, `__pycache__`, `node_modules`, `.runtime`, 숨김 경로는 복사하지 않는다. 링크 경로는 거부한다. 최대 10,000파일/128MiB, 개별16MiB이며 한도를 넘으면 명시적으로 거부한다. snapshot 밖의 절대 경로에 의존하는 TC는 별도 환경 조정이 필요하다.

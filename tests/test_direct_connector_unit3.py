@@ -829,7 +829,11 @@ def test_flash_and_test_under_proxy_transport_and_non_jobs_item_save(tmp_path, m
             with pytest.raises(flashing_module.UnknownHardware):
                 host.flashing.run(['fake'], runtime, 0, flashing=True)
             assert non_job_item['process_receipt']['state'] == 'UNKNOWN'
-            for tree, _ in list(host.flashing.supervised.values()):
+            from backend.gui_test.connector.emergency import guard_flash_stop
+            with pytest.raises(RuntimeError, match='FORCE_STOP_BLOCKED: FLASHING'):
+                with guard_flash_stop(runtime):
+                    pytest.fail('Retained flash process lost its write lock')
+            for tree, _, _ in list(host.flashing.supervised.values()):
                 tree._stopped = True
             deadline = time.monotonic() + 3.0
             while host.flashing.supervised and time.monotonic() < deadline:

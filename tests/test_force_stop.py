@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import sys
 from types import SimpleNamespace
 
@@ -223,10 +224,14 @@ def test_orphan_ssh_is_stopped_using_saved_generation_without_manager(processes,
         'owner': identity(900010), 'runner': identity(900001),
         'transport': identity(900002, '101'), 'phase': 'ssh_running'}))
     (tmp_path / 'windows-runner.json').write_text('{"boards":[]}')
-    db = runtime / 'executions.db'; db.write_bytes(b'preserve unknown evidence')
+    db = runtime / 'executions.db'
+    with sqlite3.connect(db) as conn:
+        conn.execute('CREATE TABLE jobs(data TEXT)')
+        conn.execute('INSERT INTO jobs VALUES(?)', (json.dumps({'state':'UNKNOWN','phase':'TC'}),))
+    preserved = db.read_bytes()
     result = emergency.force_stop(tmp_path)
     assert result['state'] == 'FORCE_STOPPED'
-    assert not processes.live and db.read_bytes() == b'preserve unknown evidence'
+    assert not processes.live and db.read_bytes() == preserved
     assert (tmp_path / 'windows-runner.json').read_text() == '{"boards":[]}'
 
 
@@ -1020,3 +1025,35 @@ def test_standalone_bom_pending_clears_only_after_profile_inventory_is_empty(tmp
     assert json.loads(marker.read_bytes())['remaining_processes'] == [dict(identity(812),role='ui')]
     active.clear()
     assert recovery.force_stop(tmp_path)['state'] == 'FORCE_STOPPED'
+
+
+@pytest.mark.parametrize('route', ['direct', 'batch', 'standalone'])
+def test_emergency_refuses_active_flash_before_any_termination(tmp_path, monkeypatch, route):
+    import runpy
+    runtime = tmp_path / 'runtime'
+    runtime.mkdir()
+    with sqlite3.connect(runtime / 'executions.db') as db:
+        db.execute('CREATE TABLE jobs (data TEXT)')
+        db.execute('CREATE TABLE connector_run_attempts (phase TEXT, state TEXT)')
+        if route == 'batch':
+            db.execute('INSERT INTO jobs VALUES (?)', (json.dumps({'kind':'batch-prepare','phase':'FLASHING','state':'RUNNING'}),))
+        else:
+            db.execute("INSERT INTO connector_run_attempts VALUES ('FLASHING','RUNNING')")
+    stop = emergency.force_stop
+    if route == 'standalone':
+        stop = runpy.run_path(str(ROOT / 'deliveries/connector-recovery/stop-board-connector.py'))['force_stop']
+    monkeypatch.setitem(stop.__globals__, 'stop_recorded', lambda *a, **kw: pytest.fail('sent termination during flash'))
+    with pytest.raises(RuntimeError, match='FLASHING'):
+        stop(tmp_path)
+    assert not (runtime / 'force-stop.json').exists()
+
+
+def test_emergency_refuses_unreadable_execution_database(processes, tmp_path):
+    runtime = tmp_path / 'runtime'
+    runtime.mkdir()
+    database = runtime / 'executions.db'
+    database.write_bytes(b'unreadable execution evidence')
+    with pytest.raises(RuntimeError, match='FORCE_STOP_BLOCKED'):
+        emergency.force_stop(tmp_path)
+    assert not processes.events
+    assert database.read_bytes() == b'unreadable execution evidence'

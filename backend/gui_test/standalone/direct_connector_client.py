@@ -40,7 +40,9 @@ from ..execution.connector_runs import (
     build_tc_projection,
     resolve_step_timeout,
 )
+from ..execution.launch import LaunchLock
 from ..execution.source import read_source
+from .plugin_runtime import atomic_json
 from .analysis_runtime import bounded_evidence, diagnose as builtin_diagnose, invoke as runtime_invoke, sanitized, settings as load_analysis_settings
 from .connector_observation import connection_status
 from .plugin_sharing import (
@@ -844,6 +846,7 @@ class DirectConnectorClient:
     def preview_run(
         self,
         *,
+        project: str | None = None,
         tc_root: Path | None = None,
         tc_path: str | None = None,
         patterns: list[str] | None = None,
@@ -851,6 +854,21 @@ class DirectConnectorClient:
         installer: Path | None = None,
         flash_profile: str = 'default',
     ) -> dict:
+        if installer and not self.shared:
+            project = project or self.project or 'direct'
+            plan = {}
+            prepared = self.prepare_run(project=project, build='direct', tc_root=tc_root, tc_path=tc_path,
+                                        patterns=patterns, module=module, installer=installer, flash_profile=flash_profile,
+                                        _preview_plan=plan)
+            revision = self._flash_preview_revision(prepared, installer)
+            receipt = self._flash_preview_file(project)
+            with LaunchLock(receipt.with_suffix('.lock')):
+                previous = json.loads(receipt.read_bytes()) if receipt.exists() else None
+                ambiguous = bool(previous and (previous['revision'] != revision or previous['requires_revision']))
+                atomic_json(receipt, {'revision': revision, 'requires_revision': ambiguous})
+            return plan | {'execution_mode': 'flash_and_test',
+                           'installer': str(installer), 'flash_profile': flash_profile,
+                           'flash_confirmation': prepared['flash_confirmation'], 'preview_revision': revision}
         root = self._tc_root(tc_root)
         target = self._path_target(tc_root, tc_path, patterns, module)
         if target is not None:
@@ -861,6 +879,14 @@ class DirectConnectorClient:
                            'execution_mode': 'flash_and_test' if installer else 'tc_only',
                            'installer': str(installer) if installer else None, 'flash_profile': flash_profile if installer else None}
         return self._preview(root, self._run_patterns(patterns, module), installer, flash_profile)
+
+    def _flash_preview_file(self, project):
+        return self.runtime_dir / ('flash-preview-' + digest(project) + '.json')
+
+    @staticmethod
+    def _flash_preview_revision(prepared, installer):
+        return digest({'runner': prepared['runner_id'], 'body': prepared['body'],
+                       'installer': str(Path(installer).resolve())})
 
     def _freeze_path_plan(self, plan, command_override=None):
         timeouts = dict(self.store.read_timeouts())
@@ -924,6 +950,7 @@ class DirectConnectorClient:
         flash_profile: str = 'default',
         idempotency_key: str | None = None,
         command_snapshot: dict | None = None,
+        _preview_plan: dict | None = None,
     ) -> dict:
         if installer and (not re.fullmatch(r'[A-Za-z0-9_.-]{1,80}', flash_profile) or flash_profile in {'.', '..'}):
             raise TestError('유효한 플래싱 프로파일 이름을 지정하세요.', 'FLASH_NOT_CONFIGURED', 422)
@@ -939,14 +966,20 @@ class DirectConnectorClient:
             _, plan = self._host_path_plan(root, target, origin)
             body = self._freeze_path_plan(plan, command_snapshot)
         elif target is not None:
-            body, receipt = self._host_path_plan(root, target, origin, summary=True)
-            body['expected_plan_revision'] = receipt['plan_revision']
+            body, receipt = self._host_path_plan(root, target, origin, summary=_preview_plan is None)
+            if _preview_plan is None:
+                body['expected_plan_revision'] = receipt['plan_revision']
+            else:
+                _preview_plan.update(receipt, tc_path=target, tc_root=str(root))
+                body['expected_plan_revision'] = digest({k: v for k, v in receipt.items() if v is not None})
             if installer is not None:
                 body['connection'] = receipt['connection']
         else:
             effective_patterns = self._run_patterns(patterns, module)
             files = read_source(root)
             preview = self._preview(root, effective_patterns, installer, flash_profile, files)
+            if _preview_plan is not None:
+                _preview_plan.update(preview)
             conn, cmd = self._resolve_connection_and_command(preview['tests'], self.inventory(), command_snapshot)
             src_sync = self._sync_source_files(root, files)
             body = {'connection': conn, 'command_snapshot': cmd, 'source_snapshot_id': src_sync['snapshot_id'],
@@ -1045,7 +1078,10 @@ class DirectConnectorClient:
         flash_profile: str = 'default',
         idempotency_key: str | None = None,
         command_snapshot: dict | None = None,
+        preview_revision: str | None = None,
     ) -> dict:
+        if preview_revision is not None and (self.shared or installer is None):
+            raise TestError('--preview-revision requires personal flash execution', 'INVALID_PREVIEW', 422)
         if self.shared:
             return self._start_shared_run(project=project or self.require_task()['project'], tc_root=tc_root,
                                           tc_path=tc_path, patterns=patterns, module=module, installer=installer,
@@ -1066,6 +1102,18 @@ class DirectConnectorClient:
             installer=installer, flash_profile=flash_profile, idempotency_key=idempotency_key,
             command_snapshot=command_snapshot,
         )
+        if installer is not None:
+            receipt = self._flash_preview_file(prepared['project'])
+            with LaunchLock(receipt.with_suffix('.lock')):
+                saved = json.loads(receipt.read_bytes()) if receipt.exists() else None
+                if saved is not None or preview_revision is not None:
+                    actual = self._flash_preview_revision(prepared, installer)
+                    if (not saved or saved['revision'] != actual
+                            or (preview_revision is not None and preview_revision != actual)
+                            or (saved['requires_revision'] and not preview_revision)):
+                        raise TestError('퓨징 미리보기와 실행 입력을 확인하세요. 현재 preview_revision을 '
+                                        '--preview-revision으로 전달하거나 prepare/send를 사용하세요.', 'PREVIEW_CHANGED', 409)
+                return self._submit_prepared(prepared, require_replay=False)
         return self._submit_prepared(prepared, require_replay=False)
 
     def _start_shared_run(self, **options):
