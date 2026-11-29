@@ -122,7 +122,7 @@ bash run.sh
 
 ## 3. Windows에서 SSH 터널 연결
 
-Windows의 별도 터미널에서, 실제 Linux 계정·주소로 교체:
+보드 커넥터 GUI는 역방향 터널을 자동으로 연다. 아래 명령은 Host와 SSH를 직접 실행하는 경우의 예다. 진단 목적으로 실행했다면 확인 직후 해당 Windows 터미널에서 Ctrl+C로 종료하고, GUI에서 다시 연결하기 전에 [Linux 리스너를 확인한다](TEST_BOARD_CONNECTOR_GUI.md#linux-역방향-포트-8771-연결-실패). 수동 실행 시 실제 Linux 계정·주소와 Host 포트를 지정한다.
 
 ```powershell
 ssh -NT -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -L 8766:127.0.0.1:8766 -R 127.0.0.1:8771:127.0.0.1:8771 developer@linux-server

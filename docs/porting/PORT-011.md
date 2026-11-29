@@ -256,3 +256,9 @@ python3 plugin.py --home /external/monitor-home --project PROJECT connector rece
 | CMD-A08 | 회사 slash 등록·bootstrap 전달·로그 follow·브라우저 scope·설정 편집·플러그인 닫은 뒤 Run 지속, 실제 Windows/SSH/COM/BAT/TC | NOT_RUN |
 
 회사 적용 담당자는 명령 adapter 구현 후 기존 T 시험과 CMD-A를 실행하고 실제 Linux/Windows·장비 인수는 승인된 범위에서 별도 기록한다. 이 문서는 구현/자동 장비 실행/모델 호출의 추가 승인이 아니다.
+
+## HTTP 미리보기 선택과 개인 직결 플러그인 수신 확인
+
+기준 `2fffb84`, 통합 소스·시험 `f0196e7437a8238fb67d2b31816d260f5a077634`. HTTP 참조 어댑터를 사용하는 회사 플러그인은 `backend/gui_test/standalone/plugin_runtime.py`의 `PluginSession.start()`를 적용한다. 패턴을 생략하면 같은 프로젝트 미리보기의 선택을 사용한다. 명시한 선택이 바뀌면 확인을 다시 요청하며, 응답 유실 재전송은 보관한 요청을 사용한다.
+
+개인 직결 연결 보고의 실행 위치는 Linux의 `apps/agent-monitor/plugin.py`와 `backend/gui_test/{standalone/direct_connector_client,core/connector_diagnostics}.py`에서 제공한다. Windows는 `backend/gui_test/connector/{supervisor,gui}.py`와 `packages/gui-test-ui/src/connector_web/`에서 표시한다. 같은 SSH 세션에서 받은 경로만 표시하고 경로를 생략한 구버전은 미보고로 표시한다. 공유 설치는 PORT-021의 작업별 화면을 사용한다. DB 이전은 없다. 되돌릴 때는 이전 소스·UI를 함께 복원한다. [재현·재시험](../testing/runs/20261129-branch-integration.md)

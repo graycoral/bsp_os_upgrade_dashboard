@@ -317,3 +317,7 @@ D-74 리뷰 후속: REG-0092 반환 통신 오류를 같은 grant 재시도·반
 RQ-12/72·D-78. 새 작업의 모델 기본을 Claude Sonnet으로 바꾸고 OpenCode 명시 선택·기존 고정 job을 보존한다. 전체/모듈/단계 요약과 ROUND별 토큰·비용·시간, TC 시도 시간을 작게 표시한다. [검증·미실행 범위](../testing/runs/20261117-sonnet-telemetry.md), [회사 전달](../porting/PORT-010.md). 실제 과금·Linux/회사 모델 인수는 T-276 NOT_RUN이다.
 
 Windows 인용 수정은 REG-0111로 추적한다. 전체 CI의 기존 Linux7건·Windows10건 실패와 standalone 데모 실패는 남아 있으며 전체 green/배포 인수 판정은 아니다. 상세 비교는 위 실행 기록을 따른다.
+
+## 2026-11-29 · 보존 브랜치의 플러그인 변경 통합
+
+RQ-60/74/81 · T-302/310. 보존 브랜치의 개인 직결 플러그인 상태·실행 경로 표시와 HTTP 미리보기 선택을 현행 공유 모드 및 퓨징 입력 확인과 통합했다. 제품·시험 커밋 `f0196e7`. [재현과 회귀시험](../testing/runs/20261129-branch-integration.md).

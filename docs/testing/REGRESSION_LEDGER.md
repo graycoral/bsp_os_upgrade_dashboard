@@ -701,3 +701,15 @@ RQ-75 · T-288. 후보가 0개이면 추가 콤보박스를 비활성화했고 �
 | REG-0146 | 활성 퓨징 시 비상 종료가 단계 검사 없이 프로세스 종료 함수에 도달했다. | test_emergency_refuses_active_flash_before_any_termination, 감독 중인 프로세스 쓰기 잠금 및 판독 불능 DB 시험 |
 | REG-0147 | 비대화형 SSH stdout에 앞선 배너가 있으면 정상이던 identity·설정·리스너 출력을 해석하지 못했다. | test_probe_rejects_unverified_output, test_remote_listener_inspection, test_read_bound_linux_tc_settings_when_monitor_and_plugin_are_offline |
 | REG-0148 | 새 오류 DB에 이전 after를 적용하면 빈 페이지가 같은 이전 cursor를 돌려줬다. | test_error_poll_recovers_from_replaced_database, 공통 HTTP 조회 및 이력 reset 시 epoch 교체 시험 |
+
+## REG-0124 · 빈 모듈 후보 목록에 이전 조회 명령 표시
+
+T-288. 플러그인 후보가 없을 때 화면의 고정 문구가 회사 명령에서 모듈 하위 명령과 JSON 옵션을 누락했다. 올바른 전체 명령을 확인하는 브라우저 회귀를 추가했다. [재현과 재시험](../implementation/WORK_STATUS.md#2026-11-24--모듈-후보-조회-명령-정정)
+
+## REG-0125 · SSH 역방향 포트가 열려도 타임아웃
+
+T-292. 고정 포트에서 OpenSSH가 DEBUG1에 내보내는 성공 문구를 VERBOSE로 기다려 터널이 동작해도 시간 초과 후 재연결했다. 주 터널 요청 로그 수준과 이를 재현하는 모의 SSH 시험을 수정했다. [재현·재시험 기록](../implementation/WORK_STATUS.md#2026-11-24--ssh-역방향-터널-바인드-성공-누락)
+
+## REG-0120 · HTTP 플러그인에서 미리보기의 TC 선택 유실
+
+RQ-60/74 · T-310. 별도 프로세스에서 미리보기한 TC 선택이 전역값과 다르면 패턴을 생략한 start가 PREVIEW_CHANGED로 실패했다. 같은 프로젝트의 미리보기 선택과 토큰을 사용한다. 원본 11월 24일 재현 이후 원격 `2fffb84`에서 다시 실패했고 `f0196e7`에서 재시험했다. [11월 24일 실행](runs/20261124-preview-start-patterns.md) · [11월 29일 통합 시험](runs/20261129-branch-integration.md)

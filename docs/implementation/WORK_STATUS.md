@@ -899,3 +899,19 @@ RQ-86 · T-323 · REG-0142. 별도 세션의 구현 전·후 리뷰를 반영해
 ## 2026-11-29 · 회사 전달본의 버전별 의존 검사
 
 PORT-020을 포함한 복사본에서 필수 포트 모듈이 빠지면 export와 verify가 실패한다. 구버전 두 쌍의 증거와 최신 복사본을 같은 검증기로 확인한다. T-320/323 · REG-0143. [재현과 재시험](../testing/runs/20261129-port020-release.md)
+
+## 2026-11-24 · SSH 역방향 터널 바인드 성공 누락
+
+RQ-77 · T-292 · REG-0125. 원본 기준 `35cde2f`. 임시 키와 사설 loopback 포트의 OpenSSH 10.3p1에서 두 로그 수준 모두 터널로 데이터를 전송했다. `VERBOSE`에서는 바인드 성공 문구가 없었고 `DEBUG1`에서는 나타났다. 기존 가짜 SSH 시험은 요청된 로그 수준과 무관하게 성공 문구를 내보냈다. 수준을 반영하도록 시험을 수정해 2건 FAIL을 확인했다.
+
+주 터널의 로그 수준을 수정한 뒤 제품 SSH 인자와 파서로 같은 루프백에서 바이트 수신·바인드 인식을 확인했다. 직결 커넥터 pytest 5개 파일에서 49건 PASS. 근거는 로컬 `.local-reports/ssh-bind-gzDxKR/`의 `loopback.log`, `red.log`, `product-loopback.log`, `regression.log`다. 회사 Windows OpenSSH와 신고 PC의 실제 원인은 미검증이다.
+
+## 2026-11-24 · 모듈 후보 조회 명령 정정
+
+RQ-75 · T-288 · REG-0124. 환경설정의 빈 후보 목록 안내에 회사 명령 `bsp list_modules --available --json`을 표시한다. 회사 플러그인이 JSON을 변환·게시하고 대시보드가 게시된 후보를 조회한다. [모듈 게시 계약](../design/PLUGIN_MODULE_CATALOG.md)
+
+로컬 실행 `module-command-kbh7ev`에서 수정 전 빈 목록 화면의 명령 단언 1건이 실패했다. 대시보드 재빌드 후 `settings-sync.spec.ts -g 'plugin module'` 2건과 `tests/test_plugin_module_catalog.py` 9건이 통과했다. 원본 로그는 로컬 `.local-reports/module-command-kbh7ev/`에 보관했다. 회사 BSP CLI 실호출은 NOT_RUN이다.
+
+## 2026-11-29 · 보존 브랜치의 플러그인 변경 통합
+
+RQ-60/74/81 · T-302/310. 보존 브랜치의 개인 직결 플러그인 상태·실행 경로 표시와 HTTP 미리보기 선택을 현행 공유 모드 및 퓨징 입력 확인과 통합했다. 제품·시험 커밋 `f0196e7`. [재현과 회귀시험](../testing/runs/20261129-branch-integration.md).

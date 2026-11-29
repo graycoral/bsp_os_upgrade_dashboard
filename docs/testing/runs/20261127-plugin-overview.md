@@ -20,3 +20,19 @@ GUI 실행 시 서버 포트 옵션을 먼저 적용하고 기존 Manager에 한
 게시 전 로컬 작업 트리의 전체 Chrome 회귀는 22 PASS, 6 FAIL이었다. 신규 첫 탭 시험과 Linux 설정 수동·자동 조회는 통과했다. 실패는 로컬 T-308 찾아보기 안내 4건, [모의 신호등 개수 1건](20261127-connector-linux-settings.md), 서버 이름 갱신 대기 1건이다. 서버 이름 대기는 이번 변경본과 기준 커밋의 웹 자산 양쪽에서 같은 기대값/관찰값으로 재현됐다. `browser2.log`, `notices-browser.log`, `baseline-notices.log`에 남겼다.
 
 회사 Windows 프로필, 실제 SSH 연결과 회사 플러그인 송신값 확인은 T-305 NOT_RUN이다. DB 변경과 데이터 이전은 없다.
+
+## 플러그인 신호등
+
+기준 `ba31de7`에 표시 변경을 적용했다. 웹은 첫 화면 연결 단계, Qt는 플러그인 상태 문구 옆에 표시한다. 서버가 현재 SSH 세션에서 확인한 플러그인 보고로 색을 정한다. 보고 대기는 회색, 정상 보고는 초록, 만료·상태 수신 지연은 노랑, 연결 정보 불일치는 빨강이다. 마지막 수신 시각과 대상 호스트는 기존 수신 내역에서 확인한다.
+
+- `tests/test_direct_connector_unit4.py`와 `backend/gui_test/tests/test_shared_connector_control.py`를 실행해 50건 통과했다. Qt 색 전환과 수신 지연, 루프백에서 플러그인과 Agent Monitor 보고 구분을 확인했다.
+- Chrome 모의 브라우저 3건 통과. 연결 단계별 신호등과 키보드 설명, 플러그인 색 전환·마지막 수신값, 좁은 화면과 데스크톱 배치를 확인했다. 기존 신호등 시험은 모의 미연결 상태의 선택 모니터까지 초록 4개를 기대하고 있었다. 각 단계의 색과 현재 SSH 설명을 개별 검사하도록 고쳤다.
+- 실행 로그는 로컬 전용 `.local-reports/20261127-plugin-light/`에 있다. DB 변경 없음. 회사 Windows와 Linux 실연동은 NOT_RUN.
+
+## 플러그인 실행 경로
+
+RQ-81/T-302. 참조 플러그인의 실제 `plugin.py connect`를 한글·공백이 있는 임시 작업 디렉터리에서 별도 프로세스로 실행했다. 다른 디렉터리를 `--project-root`로 지정하고 루프백 Host의 연결 보고를 Manager로 읽었다. 보고의 작업 디렉터리와 실행 파일이 실제 프로세스의 경로와 일치했다. 구형 보고와 상대 경로·제어 문자가 들어간 경로는 미보고로 처리했다. 기존 관측 JSON을 사용하며 DB 이전은 없다.
+
+- Python 직결 Unit 1/4, Qt 공통 설정 및 플러그인 전달 시험 67 PASS.
+- Chrome 첫 탭 시험 1 PASS. 미보고 → 두 경로 수신 → 미보고 전환 시 이전 값이 사라지는 것을 확인했다.
+- 로컬 전용 로그는 `.local-reports/20261127-plugin-location/`에 있다. 회사 Linux 플러그인·Windows 실연동은 NOT_RUN이다.

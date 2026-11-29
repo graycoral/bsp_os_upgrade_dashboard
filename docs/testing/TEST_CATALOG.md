@@ -579,7 +579,7 @@ REG-0080 후속: T-210/214 잠금 회귀는 POSIX 독립 open·예외 해제·bo
 | T-299 | RQ-79 | integration | 분석 핸드오프 (`RETRY` vs `REPREPARE`) 및 안전 가드 (`DCA-09`) | 임대 만료 복구, `verifier != PASSED` 강제 `HOLD`, 동일 원인·3회 초과 차단, `RETRY` 동일 Run 재개, `REPREPARE` 불변 부모+자식 Run 생성 |
 | T-300 | RQ-78 | crash/integration | 비정상 종료 복구(`UNKNOWN`)·`reconcile`·보관·삭제 (`DCA-10`) | 재기동 시 `UNKNOWN` 전이 및 신규 실행 `409` 차단, `retention.collect()` 보호, `reconcile` 및 `DELETE` `410 RUN_DELETED` 톰스톤 |
 | T-301 | RQ-81 | unit/process | `Host↔Manager` 브리지·재부착·`--force-stop` (`DCA-11`) | DPAPI `manager-bridge` 토큰(`403` 차단/재시작 후 재부착), `RESTART_HOST` 중 `SSH -R` 생존, Headless `501`, `emergency.force_stop` v2 파일 정리 |
-| T-302 | RQ-81 | concurrency/recovery | `shared-settings.db`·`recovery.py`·양방향 동기화·TC 투영 (`DCA-12`) | `flock`+CAS, `manage.py reset/doctor` 보존, 오프라인 편집 자동 병합 vs `SETTINGS_SYNC_CONFLICT`, `PUT /v1/tc-catalog-projection` 표시, 연결 직후 현재 서버 경로 자동 수신·서버 변경·조회 실패 후 복구, 웹·Qt 수동 조회와 구형 연결 공존 · Agent Monitor·플러그인 미실행 시 SSH 계정의 설정 DB 읽기, 빈 TC 경로와 DB 누락·대상 불일치·HTTP 거부 구분 · 조회 출처·실제 DB 경로·TC 미설정·동일 경로 및 빈 명령 출력 · 현재 SSH 세션의 플러그인 수신 시각·설정 및 Agent Monitor 보고 출처 구분  · Windows에서 경로 저장·교체·해제 후 Host 목록 자동 동기화와 충돌 거부 |
+| T-302 | RQ-81 | concurrency/recovery | `shared-settings.db`·`recovery.py`·양방향 동기화·TC 투영 (`DCA-12`) | `flock`+CAS, `manage.py reset/doctor` 보존, 오프라인 편집 자동 병합 vs `SETTINGS_SYNC_CONFLICT`, `PUT /v1/tc-catalog-projection` 표시, 연결 직후 현재 서버 경로 자동 수신·서버 변경·조회 실패 후 복구, 웹·Qt 수동 조회와 구형 연결 공존 · Agent Monitor·플러그인 미실행 시 SSH 계정의 설정 DB 읽기, 빈 TC 경로와 DB 누락·대상 불일치·HTTP 거부 구분 · 조회 출처·실제 DB 경로·TC 미설정·동일 경로 및 빈 명령 출력 · 현재 SSH 세션의 플러그인 수신 시각·설정 및 Agent Monitor 보고 출처 구분  · Windows에서 경로 저장·교체·해제 후 Host 목록 자동 동기화와 충돌 거부 · 개인 직결 플러그인 실행 경로·상태 표시 |
 | T-303 | RQ-80/81 | security/unit | 보안 가드레일 (`DCA-13`) | 비로컬 `Origin`/`Sec-Fetch-Site` 차단(`403`), `DirectConnectorProxy` `settings`/`control` 스코프 및 `X-Gui-Csrf`, 스냅샷 경로/압축/심볼릭링크 및 비밀 마스킹 |
 | T-304 | RQ-80/81 | integration/regression | `Agent Monitor` 프록시 캐시·Preview UI·기존 회귀 (`DCA-14`) | `DirectConnectorProxy` 오프라인 `OFFLINE_CACHED`, `preview_app` 3축 상태·동작, `D-48`/`D-82`/`D-81`/`D-77`/`D-80` 및 BSP 회귀 통과 |
 | T-305 | RQ-77~81 | company/live | 실환경 인수 (`DCA-15`, 구현 후 별도) | 실제 Windows OpenSSH·COM 멀티플렉서·PuTTY·`fastboot` 보드·Linux `sshd` 환경에서 직결·단절 복구·자율 플래싱+TC 실장비 확인 |
@@ -597,6 +597,7 @@ REG-0080 후속: T-210/214 잠금 회귀는 POSIX 독립 open·예외 해제·bo
 | ID | 요구 | 구분 | 대상 | 주 검증 |
 |---|---|---|---|---|
 | T-309 | RQ-83 | browser/local | 대시보드와 Windows 웹 수동 퓨징 설정 | 플러그인 게시 → 대시보드 저장 → 직결 미리보기 왕복, 명시 인자 우선, 누락값 차단, TC 단독 호환. [실행 기록](runs/20261123-fusing-settings.md) |
+| T-310 | RQ-60, RQ-74 | local/mock | preview 후 start의 TC 패턴 생략 | 같은 프로젝트의 저장된 선택과 토큰 유지, 다른 명시 패턴 거부, preview 없는 start 기본값, 접수 응답 유실 재전송 |
 
 ## 회사 직결 커넥터 인수 계약
 

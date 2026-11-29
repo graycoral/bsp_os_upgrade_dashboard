@@ -124,3 +124,7 @@ Host가 수락한 순서로 Single/Dual TC를 실행한다. 각 시도의 실행
 ## 회사 플러그인을 여러 창에서 실행하는 경우
 
 [PORT-021](../porting/PORT-021.md)은 공유 Linux에서 계정 등록과 작업별 실행·조회·인계를 연결하는 절차다. 회사 어댑터는 작업 핸들을 창에 연결하고 새 창과 기존 작업 재개를 구분한다. Windows의 실행 소유 작업과 Linux에서 선택한 작업의 Monitor가 서로 다를 수 있다.
+
+## HTTP 참조 플러그인의 선택 복원
+
+이 저장소의 GUI Test 서비스에 연결하는 HTTP 참조 플러그인 `PluginSession.start()`는 패턴을 생략하면 같은 프로젝트의 preview에 저장한 선택과 준비 토큰을 전송한다. preview가 없으면 전역 기본 패턴을 사용한다. 다른 패턴을 명시하면 `PREVIEW_CHANGED`를 반환하므로 새 선택으로 preview한다. 원본 서비스 HTTP 본문에는 Linux 절대 경로인 `installer_path`, `tc_patterns`, 준비한 경우 `prepared_token`이 들어간다. [HTTP 참조 플러그인](../../backend/gui_test/standalone/plugin_runtime.py)
