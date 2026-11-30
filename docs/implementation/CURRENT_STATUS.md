@@ -2,7 +2,7 @@
 
 ## PORT-022 회사 전달본
 
-회사에 복사할 최신 패키지는 [전달 안내](../../deliveries/company-handoff-current/00_START_HERE.md)에 있다. 고정 소스 `77fb95c`에서 두 UI를 빌드하고 Windows 커넥터와 단독 복구 도구를 포함했다. 회사 설치와 장비 인수는 NOT_RUN이다. [전달 검증 기록](../testing/runs/20261130-port022-release.md)
+현재 패키지에는 Windows 강제 종료와 단독 복구 도구의 SSH 소유권 처리 수정 `aa8f862`가 들어 있다. 회사 설치와 실제 장비 인수는 NOT_RUN이다. [현재 전달본](../../deliveries/company-handoff-current/00_START_HERE.md) · [두 종료 경로의 검증](../testing/runs/20261130-ssh-stop-parity.md)
 
 ## 회사 플러그인의 퓨징·조회 보호
 

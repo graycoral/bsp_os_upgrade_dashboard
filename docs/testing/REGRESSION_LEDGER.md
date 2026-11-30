@@ -723,3 +723,7 @@ RQ-60/74 · T-310. 별도 프로세스에서 미리보기한 TC 선택이 전역
 | REG-0151 | HTTP 참조 클라이언트에서 다른 창의 설치 경로나 TC 패턴이 같은 세션의 단일 미리보기 기록을 덮어썼다. | `test_conflicting_http_previews_require_explicit_selection`, `test_preview_changed_during_http_start_preserves_new_selection` |
 
 기준 `dff049d`, 수정 `ef7560e60d13dea6574318ec082ce8385c1f82b9`, T-326 재시험 실행 ID `20261129-preview-followup`. [재현 조건과 회귀 결과](runs/20261129-preview-followup.md)
+
+## REG-0152 · Windows SSH 잠금과 단독 복구의 종료 전 조회
+
+터널 상태 파일에서 PID가 빠지면 일반 명령은 유효한 SSH 소유 기록을 잠금 검사에서 제외했고, 단일 스크립트는 CIM으로 찾을 수 있는 소유 프로세스를 종료 대상에 넣지 않았다. 기준 `64552b0`, 수정 `aa8f8626b1aa3c2bd38e02c5b895bf0946c23f0d`. T-271 재시험 `20261130-ssh-stop-parity`에서 두 명령의 상태 전이, PID 재사용과 무관한 프로세스 보존을 확인했다. [재현·방지 시험](runs/20261130-ssh-stop-parity.md)

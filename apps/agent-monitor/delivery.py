@@ -17,7 +17,8 @@ PORTING_EVIDENCE = ('docs/testing/runs/20261129-monitor-activation.md',
                     'docs/testing/runs/20261129-multi-plugin-ownership.md',
                     'docs/testing/runs/20261129-plugin-input-guards.md',
                     'docs/testing/runs/20261129-branch-integration.md',
-                    'docs/testing/runs/20261129-preview-followup.md')
+                    'docs/testing/runs/20261129-preview-followup.md',
+                    'docs/testing/runs/20261130-ssh-stop-parity.md')
 RECOVERY_SCRIPT = 'deliveries/connector-recovery/stop-board-connector.py'
 EXCLUDE = {'node_modules','.venv','__pycache__','.pytest_cache','.git','dist','static','playwright-report','test-results','runtime','.runtime','.local-reports','logs','log','.ssh','credentials','secrets','.build','.cache','.mypy_cache','.ruff_cache','.tox','.nox','.omo','.opencode','.codex'}
 UI_ROOTS = ('apps/web/dist', 'apps/gui-test/static')
