@@ -1,18 +1,18 @@
 {
   "current": {
+    "package_manifest_sha256": "ec888895d901aa2b8d6ecc62e603daf5011af1106a9b1fed20b2c9a918895d09",
+    "release": "021182b5fb4e721a2d67c48efa407ec44940d83e91834eaa876696715f35c3df",
+    "source_commit": "c24b49d3ec0f71192579fb75c43909e8730e7ac8",
+    "source_dirty": false,
+    "source_manifest_sha256": "66f537f3ea5ad1d10df4acc64cf2a27954edaf79e9ec9a9ce871a7796a74d0a6"
+  },
+  "manifest_delta_sha256": "44889bf6c6a1ec3d93fd81fff6029edbe5f4bcdb07949455817936fc2575af6c",
+  "prior": {
     "package_manifest_sha256": "ee991358d57de11abb0c4bd37151027a07368dc8146e16350cc62ab7533b3142",
     "release": "84e6ff405a084ed858d5e3e921d6516e1e4f15210c50352bf7c4fce1e85458a3",
     "source_commit": "dda1a9dd277f28b81324b6d5ba4ebee858c182fb",
     "source_dirty": false,
     "source_manifest_sha256": "f9cf4dd4517ab0939df26b80c99dd11ff8eafd5287a755024e58bd2ad1833704"
-  },
-  "manifest_delta_sha256": "085111fdac067e0c3b5512d4a3ad3123b612e760d4d55a2e33c901f0e3f45080",
-  "prior": {
-    "package_manifest_sha256": "e71c7f7729120243d5c5676201fa6bdd36764db81b06b9dac1814e3a2134f759",
-    "release": "761e7cd0b4442c3972575266af9ced62fe37fb11dd6443992eb967be1c1b4861",
-    "source_commit": "7023e1860b0ce4bbad9fd6a4b4e7601c7da79ee9",
-    "source_dirty": false,
-    "source_manifest_sha256": "6e93ac079acc9e7911ae3a94072207688c1eee7a0fa52b7e8af1cf73d4f568e2"
   },
   "schema_version": 1
 }

@@ -11,7 +11,7 @@ function signal(target, code, label) {
 export function mountConnector(root, host) {
   root.innerHTML = `<header class="header"><div><h1 class="connector-title">WINDOWS · BOARD CONNECTOR <span id="preview" class="badge" hidden>모의 미리보기</span></h1></div><span id="state" class="status-indicator"></span></header>
   <div class="connection-line"><div id="stages" class="stages" aria-label="연결 단계"></div><div id="connection-actions" class="actions"><button id="verify-conn" type="button" title="양방향 연결 상태와 포트를 점검합니다">연결 확인</button><button id="reconnect-ssh" type="button" title="SSH -R 터널만 재연결합니다">SSH 재연결</button><button id="settings-tab" class="settings-icon" type="button" aria-label="환경설정" title="환경설정" aria-controls="settings" aria-expanded="false"><span class="gear-symbol" aria-hidden="true">⚙︎</span><span id="dirty" aria-hidden="true"></span></button><button id="connection-power" class="connection-power" type="button" aria-label="연결 시작" aria-pressed="false" disabled><span class="power-symbol" aria-hidden="true">⏻</span><span id="power-label">시작</span></button><a id="dashboard" class="button" target="_blank" rel="noreferrer" hidden>Agent Monitor 열기</a></div><div id="notice" class="notice" role="status" aria-live="polite" hidden></div><p id="cleanup-state" role="status" hidden></p></div>
-  <section id="overview"><p id="plugin-status" role="status">플러그인 연결 보고 대기</p><details id="plugin-report" hidden><summary>플러그인 실행 경로와 설정</summary><p>실행 디렉터리 · <code id="plugin-cwd"></code></p><p>플러그인 실행 파일 · <code id="plugin-entry"></code></p><pre id="plugin-values"></pre></details>
+  <section id="overview"><p id="plugin-status" role="status">플러그인 연결 보고 대기</p><p id="plugin-report-hint" class="muted" aria-live="polite" hidden></p><details id="plugin-report" hidden><summary>플러그인 실행 경로와 설정</summary><p>실행 디렉터리 · <code id="plugin-cwd"></code></p><p>플러그인 실행 파일 · <code id="plugin-entry"></code></p><pre id="plugin-values"></pre></details>
   <div id="task-monitor" hidden>
     <p id="task-monitor-status" role="status"></p>
     <div class="actions">
@@ -313,13 +313,23 @@ export function mountConnector(root, host) {
     renderServer();q('cleanup-state').hidden=!(value.putty_cleanup||[]).length;q('cleanup-state').textContent=(value.putty_cleanup||[]).length?'PuTTY 입력 제어권 반환 재시도 중 · '+value.putty_cleanup.map(row=>row.board_id).join(', '):'';const boards=value.boards||[];signal(q('state'),value.stale?'UNKNOWN':value.state||'WAITING',value.stale?'상태 확인 필요':states[value.state]||value.state||'준비 중');const counts=[boards.length,boards.filter(row=>row.detected).length,boards.filter(row=>row.state==='RUNNING').length];for(const [index,id] of ['registered','detected','running'].entries())q('count-'+id).textContent=counts[index]+'대';const summary='등록 '+counts[0]+'대 · 감지 '+counts[1]+'대 · 시험 중 '+counts[2]+'대';q('summary').setAttribute('aria-label',summary);q('summary').title=summary;q('freshness').textContent=value.stale?'최근 보드 상태 수신이 지연됐습니다. 표시된 정보는 과거 기록입니다.':value.state==='CONNECTED'&&value.source_ready===false?'시험 전에 환경설정에서 서버 TC 소스를 선택하세요.':'';q('freshness').hidden=!q('freshness').textContent;
     const analyses=Array.isArray(value.analyses)?value.analyses:value.analyses?.analyses||value.pending_analyses||[];const analysis=analyses[0];const activeRun=value.active_run;q('analysis-state').textContent=[activeRun?'실행 묶음 '+activeRun.run_id.slice(0,8)+' · '+activeRun.state+(activeRun.analysis_latched?' (실패 분석 래치됨)':''):'',analysis?'플러그인 분석 · '+({PENDING:'분석 대기',ANALYZING:'분석 중',LEASED:'분석 중',HOLD:'조치 확인 대기',RETRY_READY:'재실행 준비',STOPPED:'재실행 중단'}[analysis.status]||analysis.status):''].filter(Boolean).join(' · ');
     const receipt = value.plugin_receipt;
-    const current = value.fresh && !value.stale && value.state === 'CONNECTED';
+    const current = value.fresh === true && !value.stale && value.state === 'CONNECTED';
     const pluginState = !receipt ? 'WAITING' : current ? receipt.state : 'UNKNOWN';
     const pluginLabel = {CONNECTED:'연동 확인', STALE:'마지막 보고 만료', MISMATCH:'연결 정보 불일치', WAITING:'연결 보고 대기'}[pluginState] || '현재 상태 확인 필요';
     const received = receipt && new Date(receipt.observed_at * 1000).toLocaleString('ko-KR');
     q('plugin-status').textContent = receipt
       ? '플러그인 ' + pluginLabel + ' · 마지막 수신 ' + received + ' · ' + receipt.linux_host + ':' + receipt.port
       : '플러그인 연결 보고 대기';
+    const hint = q('plugin-report-hint');
+    const recentPeers = value.diagnostics?.peers?.recent;
+    hint.textContent = '';
+    if (current && !receipt && !value.shared_monitor && value.connection_mode === 'direct' && Array.isArray(recentPeers)) {
+      const receivedPlugin = recentPeers.some(peer => peer?.peer_type === 'plugin');
+      hint.textContent = receivedPlugin
+        ? '수신한 플러그인 보고가 현재 연결에 반영되지 않았습니다. 보고의 Linux 호스트명·포트·수신 시각을 확인하세요.'
+        : 'Linux 플러그인에서 bsp gui_test connect로 연결 보고를 보내세요. --watch --read-only로 연결하면 보고를 보내지 않습니다.';
+    }
+    hint.hidden = !hint.textContent;
     q('plugin-report').hidden = !receipt || Boolean(value.shared_monitor);
     q('plugin-cwd').textContent = receipt?.location?.working_directory || '미보고';
     q('plugin-entry').textContent = receipt?.location?.entrypoint || '미보고';
@@ -337,7 +347,7 @@ export function mountConnector(root, host) {
         row.hidden = Boolean(value.shared_monitor);
         signal(light, pluginState, '플러그인 · ' + pluginLabel);
         light.removeAttribute('title');
-        row.querySelector('.stage-tooltip').textContent = q('plugin-status').textContent + '\n' + description;
+        row.querySelector('.stage-tooltip').textContent = [q('plugin-status').textContent, hint.textContent, description].filter(Boolean).join('\n');
         continue;
       }
       const reported=value.stages?.[key]||(key==='agent_monitor'?'OPTIONAL_OFFLINE':'WAITING');

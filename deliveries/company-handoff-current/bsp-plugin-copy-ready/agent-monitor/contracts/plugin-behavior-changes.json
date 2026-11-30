@@ -94,6 +94,14 @@
         "The personal connector shows flash settings from the connected plugin.",
         "The Windows Host indicator requires fresh board status. Fresh status clears expired status notices. Host startup failures identify the last readiness check, process ID, ports and log path."
       ]
+    },
+    {
+      "contract_version": "PORT-022",
+      "review_base": "52bb085",
+      "changes": [
+        "The Windows Manager retries a reset during local Host status reads once on a new connection and checks the Runner identity again. Repeated resets identify the affected endpoint.",
+        "The personal web connector distinguishes a missing plugin report from a recent plugin report that could not be matched to the current connection."
+      ]
     }
   ]
 }

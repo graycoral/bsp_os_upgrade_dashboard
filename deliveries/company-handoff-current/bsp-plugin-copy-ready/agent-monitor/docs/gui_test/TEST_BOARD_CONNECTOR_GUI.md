@@ -26,6 +26,8 @@
 
 웹 화면 상단의 **Host**는 Windows 실행부가 마지막으로 확인한 보드 상태를 표시한다. 15초 안에 새 확인값이 들어오지 않으면 노랑으로 바뀌고, 최신 상태에서 Host 준비가 확인되면 초록으로 돌아간다. 이때 보드 상태 만료 안내도 해제된다. 반복해서 노랗게 바뀌면 **로그 폴더 열기**에서 `connector.log`를 열고 같은 시각의 `STATUS_UNAVAILABLE` 오류를 확인한다.
 
+Host가 노란색인 동안에도 **SSH -R**과 **직결**은 마지막 연결 상태로 초록색일 수 있다. `WinError 10054`는 통신 상대가 열린 TCP 연결을 끊었다는 뜻이다. 같은 시각 `connector.log`의 `STATUS_UNAVAILABLE` 뒤에 나오는 요청 경로를 확인한다. `/v1/identity`와 `/v1/inventory`는 Windows 실행부의 신원과 보드 목록 조회다. `/v1/console`은 콘솔 조회다. 실행부 시작 때의 오류는 아래 시작 로그에서 확인한다.
+
 **자동 연결 실패 · Host 준비 시간 초과**는 커넥터 Manager가 Windows 실행부를 시작할 때 발생한다. 준비 완료에는 이번 실행의 시작 기록, 그 기록에 적힌 로컬 포트의 `/v1/identity` 응답과 `runner.lock`이 필요하다. 기본 프로필에서는 아래 명령으로 실패 시각 전후의 Host 출력을 확인한다. 사용자 지정 프로필은 그 폴더의 `runtime\setup-runner.log`를 확인한다.
 
 ```powershell
@@ -49,6 +51,8 @@ Get-Content "$env:USERPROFILE\.bsp-dashboard\windows\runtime\setup-runner.log" -
 같은 Linux 계정·런타임에서 `bsp gui_test settings show`를 실행한다. 갱신된 직결 플러그인은 `settings_db_path`에 연 DB 파일, `tc_root_state`에 `SET` 또는 `UNSET`을 출력한다. 실제 폴더는 `shared_settings.integration.tc_root`다. 처음 지정한 런타임에서 플러그인 명령을 실행하면 기본 DB를 초기화할 수 있으므로 평소 플러그인의 경로와 대조한다. 커넥터의 SSH 직접 조회는 기존 DB를 읽기 전용으로 연다. 정상 JSON에서 이 값이 빈 문자열이면 서버 경로가 미설정이다. 동일한 경로를 다시 읽으면 커넥터가 ‘TC 소스 경로 변경 없음’을 표시한다. 명령의 출력이 비었거나 JSON을 못 읽으면 조회 오류이며 설정 여부는 알 수 없다.
 
 공통 설정을 저장하더라도 **테스트 스크립트** 목록은 이전 경로를 표시할 수 있다. 목록 갱신을 확인할 때는 플러그인의 `bsp gui_test test list` 실행 후 목록에 표시된 경로를 대조한다. Monitor 없이 직결한 상태에서 로컬로 변경할 수 있는 공통 항목은 제한시간과 보관 정책이다. [회사 인수 절차](../porting/PORT-009.md#브라우저-파일-선택과-tc-경로-확인)
+
+개인 직결에서는 Agent Monitor를 실행하지 않아도 Linux 플러그인이 Windows로 연결 보고를 보낼 수 있다. Host가 초록으로 복귀한 뒤에도 개인 직결 화면에 플러그인 보고 대기가 계속되면, 연결에 사용한 Linux 계정과 평소 플러그인 환경에서 `bsp gui_test connect`를 한 번 실행한다. 참조 플러그인 결과의 `reachable`은 대상에 연결됐는지, `report.peer_notified`는 Windows가 연결 보고를 수락했는지 알려 준다. 두 값이 모두 참인데 대기가 계속되면 Linux가 보고한 호스트명·대상 포트와 Windows에 설정한 SSH 서버·역방향 포트, 최근 재연결 시각을 확인한다.
 
 ## 어디서 받아 실행하는가
 

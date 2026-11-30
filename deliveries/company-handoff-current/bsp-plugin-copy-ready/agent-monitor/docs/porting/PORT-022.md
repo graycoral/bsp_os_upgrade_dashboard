@@ -23,6 +23,10 @@
 
 현지에서는 상태 수신 지연 후 최신 보드 상태가 들어왔을 때 Host 표시가 초록으로 돌아가고 만료 안내가 사라지는지 확인한다. 자동 연결 준비 실패 시 표시한 단계와 PID·포트를 같은 시도의 Host 로그와 대조한다. 롤백은 직전 전달 커밋의 전체 폴더로 전환한다. [Host 회귀 시험](../testing/runs/20261130-host-status-recovery.md) · [퓨징 정보 표시 시험](../testing/runs/20261130-plugin-flash-source.md)
 
+## Windows 상태 조회 중 10054와 플러그인 보고 대기
+
+기준 전달 커밋은 `52bb085`다. Windows 복사본의 `backend/gui_test/connector/supervisor.py`와 `packages/gui-test-ui/src/connector_web/view.mjs`를 함께 갱신한다. 기존 설치 폴더를 보관하고 장비가 유휴일 때 같은 프로필로 새 Manager를 시작한다. DB 이전은 없다. 회사에서는 반복 단절 시 실패한 로컬 GET 경로를 확인하고, 일반 플러그인 연결 보고가 Windows 화면에 반영되는지 대조한다. [재현 및 시험](../testing/runs/20261130-host-status-recovery.md#연결-초기화와-플러그인-보고-대기)
+
 ## 적용과 데이터 복원
 
 유휴 상태에서 기존 설치 폴더, 프로필과 runtime을 보관한다. 기존 전달본은 [회사 전달 안내](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/main/deliveries/company-handoff-current/00_START_HERE.md)에서 확인한다. 이 문서는 원본 변경의 이식 안내이며 회사 설치 커밋과 현지 경로는 회사 APPLIED.md에 기록한다.

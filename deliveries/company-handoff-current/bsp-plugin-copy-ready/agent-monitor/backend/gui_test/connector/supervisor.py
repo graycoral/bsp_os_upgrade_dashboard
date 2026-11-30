@@ -1,6 +1,7 @@
 """Detached per-home manager; GUI close never owns Host/SSH lifetime."""
 import argparse
 import copy
+import errno
 import hmac
 import json
 import os
@@ -32,6 +33,48 @@ from .logs import logger, redact
 from . import monitor_tasks
 from .peer_reports import connection_peers, plugin_receipt, reported_settings
 from .ssh_tunnel import SshTunnelSupervisor, preflight_ssh
+
+
+class _DirectStatusReadReset(RuntimeError):
+    """A local Host status GET lost its connection."""
+
+
+class _DirectStatusClient:
+    def __init__(self, client):
+        self.client = client
+
+    def get(self, url):
+        import httpx
+
+        try:
+            return self.client.get(url)
+        except (httpx.TransportError, OSError) as exc:
+            reason = _connection_reset_reason(exc)
+            if reason:
+                # Exception messages can contain URLs and credentials. Report only
+                # the checked endpoint path and the recognized socket error.
+                raise _DirectStatusReadReset(f'Windows Host GET {httpx.URL(url).path}: {reason}') from None
+            raise
+
+
+def _connection_reset_reason(exc):
+    pending = [exc]
+    seen = set()
+    while pending:
+        error = pending.pop()
+        if error is None or id(error) in seen:
+            continue
+        seen.add(id(error))
+        message = str(error).casefold()
+        code = getattr(error, 'errno', None)
+        if (getattr(error, 'winerror', None) == 10054 or code == 10054
+                or '[winerror 10054]' in message or 'wsaeconnreset' in message):
+            return 'WinError 10054 (Connection reset by peer)'
+        if (isinstance(error, ConnectionResetError) or code == errno.ECONNRESET
+                or f'[errno {errno.ECONNRESET}]' in message or 'connection reset by peer' in message):
+            return 'ECONNRESET (Connection reset by peer)'
+        pending.extend((error.__context__, error.__cause__))
+    return None
 
 
 def storage_usage(root, protected=False):
@@ -822,49 +865,66 @@ class Manager:
         tunnel = ssh_snap.get('tunnel') or {}
         ip_generation = tunnel.get('transport_started_at')
         headers = monitor_tasks.admin_headers(runtime)
-        with httpx.Client(timeout=3, trust_env=False, follow_redirects=False, headers=headers) as client:
-            identity = client.get(runner_url + '/v1/identity')
-            identity.raise_for_status()
-            host_info = identity.json()
-            expected_id = (host_receipt or {}).get('runner_id') or self.host_runner_id
-            if expected_id and host_info.get('runner_id') != expected_id:
-                raise TestError('Runner receipt identity mismatch', 'RUNNER_CHANGED')
-            sharing = host_info.get('sharing_enabled') is True
-            if sharing:
-                is_live = getattr(ssh_sup, 'shared_generation_live', lambda generation: False)
-                result['shared_monitor'], _ = monitor_tasks.task_list(
-                    client, runner_url, runtime, setup, is_live(ip_generation), blocked=host_info.get('sharing_mode') == 'blocked')
-            inv_r = client.get(runner_url + '/v1/inventory')
-            if sharing and inv_r.status_code in {401, 403, 503}:
-                result.update(state='ERROR', local_state='UNKNOWN', error='Windows 운영자에게 Host 조회 권한과 공유 설정을 확인하세요.')
-                if inv_r.status_code in {401, 403} or host_info.get('sharing_mode') == 'blocked':
-                    result['shared_monitor'] = {'state': 'ACCESS_DENIED', 'tasks': [], 'active_task_id': None, 'default_task_id': None}
-                return result
-            inv_r.raise_for_status()
-            inventory = inv_r.json()
-            if expected_id and inventory['runner_id'] != expected_id:
-                raise TestError('Runner receipt identity mismatch', 'RUNNER_CHANGED')
-            diag_r = client.get(runner_url + '/v1/diagnostics/connection')
-            diag = diag_r.json() if diag_r.status_code == 200 else {}
-            ts_r = client.get(runner_url + '/v1/test-status')
-            test_status = ts_r.json() if ts_r.status_code == 200 else {}
-            analyses = []
-            if not sharing:
-                an_r = client.get(runner_url + '/v1/analyses?status=PENDING')
-                analyses = an_r.json().get('analyses', []) if an_r.status_code == 200 else []
-            for path, key in (('/console', 'console'), ('/recent-executions', 'recent')):
-                if path == '/console':
-                    path += '?after=' + str(self.console_cursor) + ('&epoch=' + self.console_epoch if self.console_epoch else '')
-                r = client.get(runner_url + '/v1' + path)
-                if r.status_code == 200:
-                    val = r.json()
-                    if key == 'recent':
-                        result['executions'] = val.get('executions', [])
-                        result['execution_paths'] = val.get('execution_paths', [])
-                    else:
-                        result[key] = val
-                        self.console_cursor = val.get('cursor', 0)
-                        self.console_epoch = val.get('epoch')
+        expected_id = (host_receipt or {}).get('runner_id') or self.host_runner_id
+        console_path = '/v1/console?after=' + str(self.console_cursor)
+        if self.console_epoch:
+            console_path += '&epoch=' + self.console_epoch
+        for attempt in range(2):
+            try:
+                with httpx.Client(timeout=3, trust_env=False, follow_redirects=False, headers=headers) as http:
+                    client = _DirectStatusClient(http)
+                    identity = client.get(runner_url + '/v1/identity')
+                    identity.raise_for_status()
+                    host_info = identity.json()
+                    runner_id = host_info.get('runner_id')
+                    if not runner_id or (expected_id and runner_id != expected_id):
+                        raise TestError('Runner receipt identity mismatch', 'RUNNER_CHANGED')
+                    # Even without a receipt, the second connection must reach
+                    # the same runner already seen in the first attempt.
+                    expected_id = runner_id
+                    sharing = host_info.get('sharing_enabled') is True
+                    shared_monitor = None
+                    if sharing:
+                        is_live = getattr(ssh_sup, 'shared_generation_live', lambda generation: False)
+                        shared_monitor, _ = monitor_tasks.task_list(
+                            client, runner_url, runtime, setup, is_live(ip_generation),
+                            blocked=host_info.get('sharing_mode') == 'blocked')
+                    inv_r = client.get(runner_url + '/v1/inventory')
+                    if sharing and inv_r.status_code in {401, 403, 503}:
+                        result.update(state='ERROR', local_state='UNKNOWN',
+                                      error='Windows 운영자에게 Host 조회 권한과 공유 설정을 확인하세요.')
+                        if inv_r.status_code in {401, 403} or host_info.get('sharing_mode') == 'blocked':
+                            shared_monitor = {'state': 'ACCESS_DENIED', 'tasks': [], 'active_task_id': None,
+                                              'default_task_id': None}
+                        result['shared_monitor'] = shared_monitor
+                        return result
+                    inv_r.raise_for_status()
+                    inventory = inv_r.json()
+                    if inventory['runner_id'] != expected_id:
+                        raise TestError('Runner receipt identity mismatch', 'RUNNER_CHANGED')
+                    diag_r = client.get(runner_url + '/v1/diagnostics/connection')
+                    diag = diag_r.json() if diag_r.status_code == 200 else {}
+                    ts_r = client.get(runner_url + '/v1/test-status')
+                    test_status = ts_r.json() if ts_r.status_code == 200 else {}
+                    analyses = []
+                    if not sharing:
+                        an_r = client.get(runner_url + '/v1/analyses?status=PENDING')
+                        analyses = an_r.json().get('analyses', []) if an_r.status_code == 200 else []
+                    console_r = client.get(runner_url + console_path)
+                    if console_r.status_code == 200:
+                        console = console_r.json()
+                        cursor, epoch = console.get('cursor', 0), console.get('epoch')
+                    recent_r = client.get(runner_url + '/v1/recent-executions')
+                break
+            except _DirectStatusReadReset:
+                if attempt == 1:
+                    raise
+        if sharing:
+            result['shared_monitor'] = shared_monitor
+        if recent_r.status_code == 200:
+            recent = recent_r.json()
+            result['executions'] = recent.get('executions', [])
+            result['execution_paths'] = recent.get('execution_paths', [])
 
         if self.storage_cache is None or time.monotonic() - self.storage_checked >= 60:
             self.storage_cache = storage_usage(self.home / 'runtime')
@@ -923,6 +983,10 @@ class Manager:
             overall=overall,
         )
         attach_direct_dashboard_url(result, ssh_sup)
+        if console_r.status_code == 200:
+            result['console'] = console
+            self.console_cursor = cursor
+            self.console_epoch = epoch
         return result
 
     def reload_connected_settings(self, supervisor):
