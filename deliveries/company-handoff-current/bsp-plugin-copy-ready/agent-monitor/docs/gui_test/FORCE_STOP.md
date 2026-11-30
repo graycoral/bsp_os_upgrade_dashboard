@@ -88,3 +88,9 @@ BAT는 기존 CMD를 호출하므로 `board-connector.cmd --force-stop`도 같�
 - Manager·UI·Host·런처는 실행 모듈이나 스크립트와 프로필 경로를 확인한다. 해당 프로필의 `venv\Scripts` 또는 `connector-environments\env-…\Scripts`에 설치된 Python으로 실행 중인 작업도 종료 대상이다. 강제 종료 전에 진행 중인 TC·플래싱을 확인한다.
 - 이 버전으로 시작한 주 SSH와 대시보드 SSH는 명령줄에 프로필 식별값이 있어 PID 파일이 지워져도 찾을 수 있다. 구버전 SSH는 남은 PID·생성 시각 또는 확인된 부모 프로세스 트리로 식별한다. 두 근거가 모두 사라진 구버전 SSH는 수동 터널과 구분할 수 없다.
 - 종료 대상을 Windows 프로세스 핸들로 확인하고 종료 후 다시 조회한다. 조회 실패 또는 잔여 대상은 `FORCE_STOP_PENDING`으로 표시한다. 로컬 종료 후 Linux 포트가 `BUSY`면 해당 포트의 소유자를 확인한다.
+
+### SSH 터널 소유권 기록 오류 후 복구
+
+현재 전달본의 `board-connector.cmd --force-stop`과 단독 `py -3 .\stop-board-connector.py` 모두 종료 전에 현재 Windows 계정의 커넥터 Python·SSH를 조회한다. 시작할 때 사용한 계정·권한과 같은 `--home`을 사용한다. 터널 상태 파일에서 PID가 빠졌어도 같은 runtime의 `ssh-ownership.json`에서 PID와 생성 시각이 현재 SSH와 일치하면 종료 대상으로 사용한다.
+
+`runtime\force-stop.json`의 `remaining_locks`와 `remaining_processes`에서 재검사 시 남은 잠금명과 확인된 프로세스의 역할·PID를 확인한다. 예를 들어 `ssh-tunnel.lock`과 UI PID가 함께 남으면 그 PID는 확인된 UI를 가리킨다. 잠금 소유자는 별도로 확인해야 한다. 프로세스 종료와 잠금 해제가 확인되면 두 명령 모두 `FORCE_STOPPED`를 기록한다. 단독 스크립트는 오프라인으로 동작한다.

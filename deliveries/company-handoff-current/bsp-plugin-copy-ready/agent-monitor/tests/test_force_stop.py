@@ -1014,6 +1014,9 @@ def test_standalone_bom_pending_clears_only_after_profile_inventory_is_empty(tmp
     recovery = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(recovery)
     monkeypatch.setattr(recovery, 'WINDOWS', True)
+    # A still-listed UI is returned on recheck even if native pinning saw it exit.
+    monkeypatch.setattr(recovery, 'process_identity', lambda _: None)
+    monkeypatch.setattr(recovery, '_process_parents', lambda: {4: 0})
     active = {'ui':[identity(812)]}
     monkeypatch.setattr(recovery, 'discover_windows_processes', lambda _:active)
     marker = tmp_path / 'runtime/force-stop.json'
@@ -1057,3 +1060,93 @@ def test_emergency_refuses_unreadable_execution_database(processes, tmp_path):
         emergency.force_stop(tmp_path)
     assert not processes.events
     assert database.read_bytes() == b'unreadable execution evidence'
+
+
+@pytest.fixture(params=['command', 'standalone'])
+def windows_stop(request, processes, monkeypatch):
+    if request.param == 'command':
+        from backend.gui_test.connector import ssh_tunnel
+        monkeypatch.setattr(ssh_tunnel, 'probe_remote_listener', lambda _: {'state': 'FREE'})
+        return emergency
+    spec = importlib.util.spec_from_file_location(
+        'standalone_recovery', ROOT / 'deliveries/connector-recovery/stop-board-connector.py')
+    recovery = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(recovery)
+    monkeypatch.setattr(recovery, 'WINDOWS', True)
+    monkeypatch.setattr(recovery, '_process_parents', lambda: dict(processes.parents))
+    monkeypatch.setattr(recovery, 'process_identity', processes.live.get)
+    monkeypatch.setattr(recovery, 'PinnedProcess', processes.Handle)
+    return recovery
+
+
+@pytest.mark.parametrize('evidence', ['inventory', 'ownership'])
+def test_locked_ssh_uses_profile_evidence(windows_stop, processes, tmp_path, monkeypatch, evidence):
+    from backend.gui_test.connector import ssh_ownership
+    runtime = tmp_path / 'runtime'
+    runtime.mkdir()
+    processes.parents.clear()
+    ssh = processes.live[900001]
+    foreign = processes.live[900002]
+    if evidence == 'ownership':
+        ssh_ownership.update(runtime, processes=[ssh])
+
+    def discover(_):
+        if evidence == 'inventory' and ssh['pid'] in processes.live:
+            return {'ssh': [ssh]}
+        return {}
+
+    monkeypatch.setattr(windows_stop, 'discover_windows_processes', discover)
+    monkeypatch.setattr(windows_stop, '_lock_held',
+                        lambda path: path.name == 'ssh-tunnel.lock' and ssh['pid'] in processes.live)
+    result = windows_stop.force_stop(tmp_path)
+    assert result['state'] == 'FORCE_STOPPED'
+    assert json.loads((runtime / 'force-stop.json').read_bytes())['state'] == 'FORCE_STOPPED'
+    assert processes.live == {foreign['pid']: foreign}
+
+
+def test_unowned_ssh_lock_reports_profile_pid_and_preserves_reused_pid(
+        windows_stop, processes, tmp_path, monkeypatch):
+    from backend.gui_test.connector import ssh_ownership
+    runtime = tmp_path / 'runtime'
+    runtime.mkdir()
+    ssh_ownership.update(runtime, processes=[identity(900001, '50')])
+    monkeypatch.setattr(windows_stop, 'discover_windows_processes', lambda _: {'ui': [processes.live[900002]]})
+    monkeypatch.setattr(windows_stop, '_lock_held', lambda path: path.name == 'ssh-tunnel.lock')
+    with pytest.raises(RuntimeError) as blocked:
+        windows_stop.force_stop(tmp_path)
+    assert 'ssh-tunnel.lock' in str(blocked.value) and 'PID 900002' in str(blocked.value)
+    record = json.loads((runtime / 'force-stop.json').read_bytes())
+    assert record['state'] == 'FORCE_STOP_PENDING' and record['remaining_locks'] == ['ssh-tunnel.lock']
+    assert set(processes.live) == {900001, 900002}
+
+
+def test_owned_ssh_exit_with_unreleased_lock_stays_pending(windows_stop, processes, tmp_path, monkeypatch):
+    from backend.gui_test.connector import ssh_ownership
+    runtime = tmp_path / 'runtime'
+    runtime.mkdir()
+    processes.parents.clear()
+    ssh_ownership.update(runtime, processes=[processes.live[900001]])
+    monkeypatch.setattr(windows_stop, 'discover_windows_processes', lambda _: {})
+    monkeypatch.setattr(windows_stop, '_lock_held', lambda path: path.name == 'ssh-tunnel.lock')
+    with pytest.raises(RuntimeError, match='ssh-tunnel.lock'):
+        windows_stop.force_stop(tmp_path)
+    assert set(processes.live) == {900002}
+    report = json.loads((runtime / 'force-stop.json').read_bytes())
+    assert report['state'] == 'FORCE_STOP_PENDING' and report['remaining_locks'] == ['ssh-tunnel.lock']
+    monkeypatch.setattr(windows_stop, '_lock_held', lambda path: False)
+    assert windows_stop.force_stop(tmp_path)['state'] == 'FORCE_STOPPED'
+
+
+def test_foreign_ssh_ledger_cannot_authorize_local_stop(windows_stop, processes, tmp_path, monkeypatch):
+    from backend.gui_test.connector import ssh_ownership
+    foreign = tmp_path / 'other/runtime'
+    foreign.mkdir(parents=True)
+    ssh_ownership.update(foreign, processes=[processes.live[900001]])
+    local = tmp_path / 'runtime'
+    local.mkdir()
+    shutil.copyfile(foreign / 'ssh-ownership.json', local / 'ssh-ownership.json')
+    monkeypatch.setattr(windows_stop, 'discover_windows_processes', lambda _: {})
+    with pytest.raises(ValueError):
+        windows_stop.force_stop(tmp_path)
+    assert not processes.handles
+    assert not (local / 'force-stop.json').exists()

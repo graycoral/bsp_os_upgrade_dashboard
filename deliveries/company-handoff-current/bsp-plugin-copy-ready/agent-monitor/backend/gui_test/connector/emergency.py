@@ -10,6 +10,20 @@ from .windows_processes import discover_windows_processes
 from ..execution.launch import LaunchLock, _lock_held, _plain_path
 
 
+_PROCESS_LOCKS = ('connector-manager.lock', 'runner.lock', 'ssh-tunnel.lock')
+_IDLE_SSH_STATES = {'NOT_CONFIGURED', 'CONNECTING', 'RECONNECTING', 'AUTH_OR_CONFIG_ERROR', 'DISCONNECTED', 'STOPPED'}
+
+
+def _live_receipt(process):
+    if process is None:
+        return False
+    try:
+        return recorded_process_alive(launch._identity(process))
+    except (OSError, RuntimeError):
+        # Inaccessible generations do not authorize signalling providers of this lock.
+        return False
+
+
 def _verify_legacy_ssh(active, stopped):
     """An old launcher starts OpenSSH directly, but may omit its process generation."""
     if active.get('phase') not in {'ssh_starting', 'ssh_running'} or active.get('transport'):
@@ -87,18 +101,22 @@ def force_stop(home):
         try:
             result = _check_profile(home, inspect_only=False, endpoints=endpoints)
         except RuntimeError as initial:
-            if not str(initial).startswith(('FORCE_STOP_PENDING:', 'FORCE_STOP_BLOCKED:')):
+            blocked = str(initial).startswith('FORCE_STOP_BLOCKED:')
+            if not blocked and not str(initial).startswith('FORCE_STOP_PENDING:'):
                 raise
             # Handles have closed. Verify the same profile once without signalling
             # anything. Preserve checkpoints if a current blocker still exists.
             try:
                 result = _check_profile(home, inspect_only=True, endpoints=endpoints)
-            except StopResidue as current:
-                if isinstance(initial, StopResidue):
+            except RuntimeError as current:
+                if isinstance(initial, StopResidue) or not (blocked or isinstance(current, StopResidue)):
                     raise
                 path = runtime / 'force-stop.json'
-                record = json.loads(path.read_bytes())
                 detail = f'{initial} / {current}'
+                try:
+                    record = json.loads(path.read_bytes())
+                except FileNotFoundError:
+                    raise RuntimeError(detail) from current
                 atomic_record(path, dict(record, detail=detail))
                 raise RuntimeError(detail) from current
         from .ssh_tunnel import probe_remote_listener
@@ -151,35 +169,30 @@ def _check_profile(home, *, inspect_only, endpoints):
         # Clean proven targets even if discovery is temporarily unavailable.
         # The second scan below is mandatory before confirming completion.
         discovered = {}
+    manager_owner = manager.get('owner')
+    runner_owners = (active.get('runner'), host_active.get('runner'))
+    ssh_owners = (ssh_tunnel.get('transport'), ssh_tunnel.get('dashboard_transport'), active.get('transport'),
+                  *(entry['process'] for entry in ownership['owners']))
     targets = [value for value in [
         *(proc for group in discovered.values() for proc in group),
-        *(r['process'] for r in ownership['owners']),
-        manager.get('owner'),
-        active.get('owner'), active.get('runner'), active.get('transport'),
-        host_active.get('owner'), host_active.get('runner'),
-        ssh_tunnel.get('transport'), ssh_tunnel.get('dashboard_transport'),
+        manager_owner, active.get('owner'), host_active.get('owner'), *runner_owners, *ssh_owners,
     ] if value is not None]
-    if not inspect_only and _lock_held(runtime / 'connector-manager.lock') and not (manager.get('owner') or discovered.get('manager')):
-        raise RuntimeError('FORCE_STOP_BLOCKED: Manager 소유권 기록을 확인할 수 없습니다.')
-    if not inspect_only and _lock_held(runtime / 'runner.lock') and not (active.get('runner') or host_active.get('runner') or discovered.get('host')):
-        raise RuntimeError('FORCE_STOP_BLOCKED: Host 소유권 기록을 확인할 수 없습니다.')
-    if not inspect_only and _lock_held(runtime / 'ssh-tunnel.lock') and not (ssh_tunnel.get('transport') or ssh_tunnel.get('dashboard_transport') or active.get('transport') or discovered.get('ssh') or discovered.get('manager')):
-        from ..execution.launch import process_identity
-        mgr_owner = manager.get('owner')
-        idle_manager_tunnel = bool(
-            ssh_tunnel
-            and ssh_tunnel.get('ssh_state') in {'NOT_CONFIGURED', 'CONNECTING', 'RECONNECTING', 'AUTH_OR_CONFIG_ERROR', 'DISCONNECTED', 'STOPPED'}
-            and isinstance(mgr_owner, dict)
-            and mgr_owner.get('pid')
-            and process_identity(mgr_owner['pid']) == mgr_owner
-        )
-        if not idle_manager_tunnel:
-            raise RuntimeError('FORCE_STOP_BLOCKED: SSH 터널 소유권 기록을 확인할 수 없습니다.')
+    if not inspect_only:
+        if (_lock_held(runtime / 'connector-manager.lock')
+                and not (discovered.get('manager') or _live_receipt(manager_owner))):
+            raise RuntimeError('FORCE_STOP_BLOCKED: connector-manager.lock의 Manager 소유권을 확인할 수 없습니다.')
+        if (_lock_held(runtime / 'runner.lock')
+                and not (discovered.get('host') or any(map(_live_receipt, runner_owners)))):
+            raise RuntimeError('FORCE_STOP_BLOCKED: runner.lock의 Host 소유권을 확인할 수 없습니다.')
+        if (_lock_held(runtime / 'ssh-tunnel.lock')
+                and not (discovered.get('ssh') or discovered.get('manager') or any(map(_live_receipt, ssh_owners))
+                         or (ssh_tunnel.get('ssh_state') in _IDLE_SSH_STATES and _live_receipt(manager_owner)))):
+            raise RuntimeError('FORCE_STOP_BLOCKED: ssh-tunnel.lock의 SSH 터널 소유권을 확인할 수 없습니다.')
+
     def verify(stopped):
         found = discover_windows_processes(home)
         remaining = [dict(p, role=role) for role, group in found.items() for p in group]
-        locks = [name for name in ('connector-manager.lock', 'runner.lock', 'ssh-tunnel.lock')
-                 if _lock_held(runtime / name)]
+        locks = [name for name in _PROCESS_LOCKS if _lock_held(runtime / name)]
         try:
             _verify_legacy_ssh(active, stopped)
         except StopResidue as exc:

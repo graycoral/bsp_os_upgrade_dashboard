@@ -11,6 +11,12 @@
 
 후속 이식은 기준 `dff049d`에서 수정 `ef7560e60d13dea6574318ec082ce8385c1f82b9`까지다. 개인 직결의 `backend/gui_test/standalone/direct_connector_client.py`와 Monitor HTTP 참조 구현의 `backend/gui_test/standalone/plugin_runtime.py`, 두 계약 JSON을 대조한다. [T-326 실행 기록](../testing/runs/20261129-preview-followup.md)
 
+## Windows 강제 종료 후속 수정
+
+기준 `64552b0a8967c2e392c0bec7d3e6d52018bd400d`, 구현·시험 `aa8f8626b1aa3c2bd38e02c5b895bf0946c23f0d`. Windows 설치의 `backend/gui_test/connector/emergency.py`와 별도 보관한 `deliveries/connector-recovery/stop-board-connector.py`를 같은 전달본에서 갱신한다. 단독 파일은 Python 3.11 이상에서 동작한다. 커넥터 시작 계정·프로필 경로·SSH 설정을 유지한다. 이 수정에는 DB 이전이 없다.
+
+회사 Windows에서 임시 유휴 프로필로 두 경로를 각각 실행한다. 기존 수동 SSH가 살아 있고 확인된 커넥터 프로세스만 종료되는지 확인한다. PID가 재사용됐거나 소유자가 불명인 잠금이 남으면 결과의 PID·잠금명을 확인한다. 롤백 시 직전 전달 커밋 `64552b0`의 커넥터와 단일 파일을 함께 복원한다. [재현·검증 기록](../testing/runs/20261130-ssh-stop-parity.md)
+
 ## 적용과 데이터 복원
 
 유휴 상태에서 기존 설치 폴더, 프로필과 runtime을 보관한다. 기존 전달본은 [회사 전달 안내](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/main/deliveries/company-handoff-current/00_START_HERE.md)에서 확인한다. 이 문서는 원본 변경의 이식 안내이며 회사 설치 커밋과 현지 경로는 회사 APPLIED.md에 기록한다.
