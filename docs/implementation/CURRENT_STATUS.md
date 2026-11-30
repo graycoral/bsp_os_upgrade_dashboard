@@ -4,9 +4,13 @@
 
 개인 직결 모드의 이미지 퓨징 화면에 플러그인 보고값을 표시한다. 대시보드와 플러그인의 런타임이 달라도 설치 BAT, 프로파일, 허용 폴더의 출처를 확인할 수 있다. [재현과 재시험](../testing/runs/20261130-plugin-flash-source.md)
 
+## 웹 커넥터 Host 상태 복구
+
+원본 웹 화면은 Host 준비 표시와 만료 경고 해제를 최신 보드 상태에 맞춘다. 자동 연결 준비 오류는 시작 기록·identity·잠금 중 어디서 막혔는지 표시한다. RQ-63/77 · T-258/291 · REG-0153/0155. 회사 Windows에서 상태가 반복 지연된 원인은 현지 로그 확인 대상이다. [브라우저 재현과 검증](../testing/runs/20261130-host-status-recovery.md)
+
 ## PORT-022 회사 전달본
 
-현재 패키지에는 Windows 강제 종료와 단독 복구 도구의 SSH 소유권 처리 수정 `aa8f862`가 들어 있다. 회사 설치와 실제 장비 인수는 NOT_RUN이다. [현재 전달본](../../deliveries/company-handoff-current/00_START_HERE.md) · [두 종료 경로의 검증](../testing/runs/20261130-ssh-stop-parity.md)
+현재 패키지에는 Windows Host 상태·시작 진단 수정 `212c13f`, 플러그인 퓨징 표시 `1f233c3`과 기존 SSH 강제 종료 복구가 들어 있다. 회사 설치와 실제 장비 인수는 NOT_RUN이다. [현재 전달본](../../deliveries/company-handoff-current/00_START_HERE.md) · [두 종료 경로의 검증](../testing/runs/20261130-ssh-stop-parity.md)
 
 ## 회사 플러그인의 퓨징·조회 보호
 

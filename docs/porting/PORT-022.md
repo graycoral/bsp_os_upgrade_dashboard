@@ -17,6 +17,12 @@
 
 회사 Windows에서 임시 유휴 프로필로 두 경로를 각각 실행한다. 기존 수동 SSH가 살아 있고 확인된 커넥터 프로세스만 종료되는지 확인한다. PID가 재사용됐거나 소유자가 불명인 잠금이 남으면 결과의 PID·잠금명을 확인한다. 롤백 시 직전 전달 커밋 `64552b0`의 커넥터와 단일 파일을 함께 복원한다. [재현·검증 기록](../testing/runs/20261130-ssh-stop-parity.md)
 
+## 웹 커넥터 Host 상태와 시작 진단
+
+직전 전달 커밋은 `b44aab5d780a95613f3f6a94981f99ce70b84b1b`, Host 수정·시험은 `212c13ff3d7ebc9a06cd5597eb29eef0ef739f7c`다. 같은 전달본에 앞선 `1f233c3`의 개인 플러그인 퓨징 정보 표시도 포함한다. Windows 커넥터 폴더의 `backend/gui_test/connector/supervisor.py`와 `packages/gui-test-ui/src/connector_web/view.mjs`에서 상태 복구와 시작 진단을 확인할 수 있다. 유휴 시간에 기존 Manager를 종료하고 새 폴더에서 같은 프로필로 시작한다. 이번 변경에 DB 이전은 없다.
+
+현지에서는 상태 수신 지연 후 최신 보드 상태가 들어왔을 때 Host 표시가 초록으로 돌아가고 만료 안내가 사라지는지 확인한다. 자동 연결 준비 실패 시 표시한 단계와 PID·포트를 같은 시도의 Host 로그와 대조한다. 롤백은 직전 전달 커밋의 전체 폴더로 전환한다. [Host 회귀 시험](../testing/runs/20261130-host-status-recovery.md) · [퓨징 정보 표시 시험](../testing/runs/20261130-plugin-flash-source.md)
+
 ## 적용과 데이터 복원
 
 유휴 상태에서 기존 설치 폴더, 프로필과 runtime을 보관한다. 기존 전달본은 [회사 전달 안내](https://github.com/graycoral/bsp_os_upgrade_dashboard/blob/main/deliveries/company-handoff-current/00_START_HERE.md)에서 확인한다. 이 문서는 원본 변경의 이식 안내이며 회사 설치 커밋과 현지 경로는 회사 APPLIED.md에 기록한다.

@@ -463,7 +463,7 @@ REG-0080 후속: T-210/214 잠금 회귀는 POSIX 독립 open·예외 해제·bo
 
 | ID | 요구사항 | 수준 | 대상 | 확인 |
 |---|---|---|---|---|
-| T-258 | RQ-63 | browser/mock | 간략 목록·상태등·로그 | 연결 전원 버튼 시작/종료·진행 작업 종료 차단·tooltip hover/focus/Escape·보드 리스트 명칭/행 크기·접근 가능한 상태등·정상/오류/UNKNOWN·stale 제어 차단·접힌 연결 안내·작은 로그/접기 유지·TC 로그 구분·기존 회귀 |
+| T-258 | RQ-63 | browser/mock | 간략 목록·상태등·로그 | 연결 전원 버튼 시작/종료·진행 작업 종료 차단·tooltip hover/focus/Escape·보드 리스트 명칭/행 크기·접근 가능한 상태등·정상/오류/UNKNOWN·stale 제어 차단·접힌 연결 안내·작은 로그/접기 유지·TC 로그 구분·Host 만료/정상 복귀와 별도 조작 알림 보존·기존 회귀 |
 
 
 ## 보드 커넥터 상태 설명·단일 전원 후속
@@ -568,7 +568,7 @@ REG-0080 후속: T-210/214 잠금 회귀는 POSIX 독립 open·예외 해제·bo
 
 | ID | 요구사항 | 구분 | 대상 | 검증 |
 |---|---|---|---|---|
-| T-291 | RQ-77 | unit/subprocess/mock | Agent Monitor 없는 직결 (`DCA-01`) | `8766` 미기동 상태에서 `Host`+`SSH -R 8771` 기동 → `CONNECTED`, `agent_monitor == OPTIONAL_OFFLINE`, `plugin.py` 로컬 `bootstrap-v2` export·직접 연결 성공 · GUI 실행 시 자동 연결, 첫 설정 저장 대기, 수동 종료 및 중복 기동 방지 |
+| T-291 | RQ-77 | unit/subprocess/mock | Agent Monitor 없는 직결 (`DCA-01`) | `8766` 미기동 상태에서 `Host`+`SSH -R 8771` 기동 → `CONNECTED`, `agent_monitor == OPTIONAL_OFFLINE`, `plugin.py` 로컬 `bootstrap-v2` export·직접 연결 성공 · GUI 실행 시 자동 연결, 첫 설정 저장 대기, 수동 종료 및 중복 기동 방지 · Host 시작 기록/identity/잠금 확인과 실패 단계 표시 |
 | T-292 | RQ-77 | unit/subprocess | SSH `0.1s` 오판 제거 및 `stderr` 분류 (`DCA-02`) | 주 SSH 시작 전 identity 일치 시 이전 주 SSH와 수동 터널의 안내·중복 생성 억제·포트 해제 후 자동 연결, 인증 17줄·보드 1개·성공 로그 없음, 단발 SSH 확인의 16초 지연과 기본 60초 제한, 제한 계정의 새 peer 보고, identity 불일치·Host 지연 중 같은 SSH 유지, 치명 오류 `AUTH_OR_CONFIG_ERROR` 정지, 일시 단절 지수 백오프 및 `Host` 무중단 생존 |
 | T-293 | RQ-80 | unit/loopback | 양방향 연결 실패 상호 진단 (`DCA-03`) | `/proc/net/tcp{,6}`·`uid=0`·타 포트 `sshd`·`.ssh` 감사, Windows preflight·키 ACL, `POST /v1/peer/hello(MISMATCH)` 및 `GET /v1/diagnostics/connection` 양측 노출 |
 | T-294 | RQ-77 | unit/integration | 선택 `-L` 비차단 격리 (`DCA-04`) | `-L` 로컬 포트 충돌 시에도 주 `-R` 터널 `CONNECTED` 유지 + `LOCAL_DASHBOARD_FORWARD_SKIPPED` 기록 |
