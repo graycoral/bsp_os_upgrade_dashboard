@@ -21,3 +21,11 @@ RQ-63 · T-258 · REG-0153. 수정 전 기준 `b44aab5d780a95613f3f6a94981f99ce7
 T-291 · RQ-77 · REG-0155. 사용자 회신에 따르면 시작 로그에 `Application startup complete`가 있었다. 로그는 여러 시작 시도의 출력을 합치므로 회사 PC에서 해당 실행의 PID·시각과 대조하는 절차가 남아 있다. 수정 전 시작 모의 시험 11건이 실패했다. 수정 후에는 같은 프로세스가 살아 있는 동안 최초 PID 생성 시각 조회를 재시도하며 READY 기록 전에 생성 시각을 다시 확인한다. 진단 메시지에는 마지막 미충족 단계, PID, 요청 포트와 검증된 실제 포트, Host 로그 경로가 나온다. 준비 대기 횟수와 15초 보드 상태 만료 기준은 그대로다. 관련 원본 로그는 `.local-reports/20261130-host-startup-diagnostics/`에 보관했다.
 
 최종 작업 트리에서 `tests/test_connector_host_startup.py`, `tests/test_runner_ports.py`, `tests/test_direct_connector_unit2.py`, `backend/gui_test/tests/test_connector_server_port.py`, `backend/gui_test/tests/test_connector_web.py`를 함께 실행해 134 PASS, 1 SKIP를 확인했다. 같은 트리에서 만료→복구, 과거 READY 거부, HTTP 오류 후 복구의 Chromium 세 사례도 모두 통과했다.
+
+## 연결 초기화와 플러그인 보고 대기
+
+RQ-63/77 · T-258/291 · REG-0156. 기준 전달본 `52bb085`, 실행 ID `20261130-host-reset`. 회사에서 Host가 노란색일 때도 SSH -R과 직결은 초록색이었고, 화면에 최근 보드 상태 만료가 표시됐으며 플러그인은 보고 대기였다. 같은 connector.log 줄에 STATUS_UNAVAILABLE와 WinError 10054가 기록됐다. 이 오류는 TCP 연결 초기화를 뜻한다. 해당 PC에서 연결을 끊은 프로세스와 단계는 확인이 필요하다.
+
+직접 조회 시험에서 identity·inventory·console 등의 GET에 연결 초기화를 주입했다. 수정 전 신규 시험 7개 중 6개가 실패했다. 수정 후에는 새 HTTP 연결로 읽기를 한 번 재시도하며 runner 신원과 콘솔 커서를 확인한다. 반복 초기화와 runner 교체는 오류로 남는다. 공통 설정과 TC 목록 갱신은 재시도 범위 밖이다. 수정 후 관련 Python 회귀는 신규 8건을 포함해 201 PASS, Windows 전용 1 SKIP였다. 로컬 루프백 TCP 소켓을 실제로 초기화한 추가 시험에서도 단발 오류는 복구됐고, 연속 오류는 `GET /v1/recent-executions: ECONNRESET`으로 구분됐다.
+
+브라우저 시험에서는 상태가 15초 넘게 갱신되지 않으면 경고와 조작 차단이 유지되고 최신 보드 상태가 들어오면 해제되는 것을 확인했다. 개인 모드에서 Linux의 일반 연결 보고를 보내기 전과 현재 연결에 일치하지 않는 보고가 있는 경우를 구분한다. 현장 Windows에서 지속 단절 시에는 실패 GET 경로와 시각, 재연결 뒤의 플러그인 보고 수신 여부를 확인한다. 실제 회사 Windows·SSH·장비 인수는 NOT_RUN이다.

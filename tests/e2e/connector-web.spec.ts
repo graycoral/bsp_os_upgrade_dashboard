@@ -736,6 +736,43 @@ test('manual Linux settings lookup shows the database, empty TC path and unchang
   await expect(page.locator('#notice')).toContainText('TC 소스 경로 변경 없음');
 });
 
+test('overview distinguishes missing and unaccepted plugin reports on a fresh direct connection', async ({page}) => {
+  let peerType = 'agent_monitor';
+  let stale = false;
+  let diagnosticsAvailable = true;
+  await page.route('**/api/status', async route => {
+    const response = await route.fetch(), value = await response.json();
+    if (value.state === 'CONNECTED') {
+      value.connection_mode = 'direct';
+      value.fresh = !stale;
+      value.stale = stale;
+      value.diagnostics = diagnosticsAvailable ? {peers:{recent:[{peer_type:peerType, linux_host:'foreign-linux', target_port:8771,
+        observed_at:Date.now()/1000, linux_diagnostics:{plugin_location:{entrypoint:'/foreign/plugin.py'}}}]}} : {};
+    }
+    await route.fulfill({response,json:value});
+  });
+  await page.locator('#connection-power').click();
+  const status = page.locator('#plugin-status');
+  const hint = page.locator('#plugin-report-hint');
+  const plugin = page.locator('[data-stage=plugin]');
+  await expect(status).toHaveText('플러그인 연결 보고 대기');
+  await expect(hint).toContainText('bsp gui_test connect');
+  await expect(hint).toContainText('--watch --read-only');
+  peerType = 'plugin';
+  await expect(hint).toContainText('현재 연결에 반영되지 않았습니다');
+  await expect(hint).toContainText('Linux 호스트명·포트·수신 시각');
+  await expect(plugin.getByRole('img')).toHaveAttribute('data-tone','gray');
+  await expect(page.locator('#plugin-report')).toBeHidden();
+  await expect(hint).not.toContainText('/foreign/plugin.py');
+  await expect(hint).not.toContainText('foreign-linux');
+  stale = true;
+  await expect(hint).toBeHidden();
+  stale = false;
+  await expect(hint).toBeVisible();
+  diagnosticsAvailable = false;
+  await expect(hint).toBeHidden();
+});
+
 test('overview shows the plugin receipt independently of loaded Linux settings', async ({page}) => {
   let state = 'CONNECTED';
   let hasReceipt = false;
