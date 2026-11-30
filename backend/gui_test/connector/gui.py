@@ -187,6 +187,7 @@ class ConnectorWindow(QMainWindow):
         if not 0 <= time.time() - checked <= 15:
             self.clear_dashboard_link()
         if self.snapshot.get('plugin_receipt') and not 0 <= time.time() - checked <= 15:
+            self.shared_panel.display_plugin_flash(dict(self.snapshot, fresh=False))
             self.set_plugin_light('UNKNOWN', '현재 상태 확인 필요')
             self.plugin_status.setText('플러그인 현재 상태 확인 필요 · 커넥터 응답 대기')
         if self.pending: return

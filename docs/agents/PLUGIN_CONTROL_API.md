@@ -30,6 +30,8 @@
 
 **수동 설정 요구사항.** BAT 위치를 결정할 수 없으면 사용자가 보드 커넥터 웹 화면에서 이번 빌드의 Linux BAT를 선택해 `integration.installer_path`에 저장한다. 프로파일 이름이 빠졌으면 같은 웹 화면에서 `integration.flash_profile`을 지정한다. 플러그인은 퓨징을 요청한 시점에 누락된 값만 공통 설정에서 보완한다. 빌드 출력 폴더가 주어진 경우 선택한 BAT가 그 빌드에 속하는지 확인한다. 퓨징 정보가 여전히 부족하면 누락 항목을 표시하고 퓨징 요청을 보류한다. TC만 요청한 실행은 기존 방식을 유지한다.
 
+개인 직결 연결 보고가 수신되면 대시보드와 Windows 커넥터의 퓨징 화면은 플러그인이 보고한 값을 표시한다. 수동 기본값은 공통 설정 편집에서 확인한다.
+
 **설정 위치.** Agent Monitor의 **보드 커넥터 → 이미지 퓨징 설정**에서 Linux 설치 BAT, 플래싱 프로파일, 서버 접근 범위의 이미지 허용 폴더를 저장한다. Windows 보드 커넥터의 **환경설정 → 이미지 퓨징 · 서버 공통 설정**에서도 같은 값을 보고 편집한다. Windows에서 공통 설정을 읽지 못한 경우 Linux 서버에 연결해 공통 설정을 불러온다. 서버와 단절된 동안 Windows는 퓨징 설정을 저장할 수 없다.
 
 **직결 CLI.** 회사 플러그인은 빌드 결과를 공통 설정으로 게시하려면 `settings save --file PATH`에 `installer_roots`, `installer_path`, `flash_profile` 중 확인된 값만 넣는다. 이번 실행에서만 사용할 값은 `test preview --flash` 또는 승인된 퓨징 요청의 `test run --flash`에 `--installer`와 `--flash-profile`로 전달한다. 생략된 인자는 서버에 저장한 값으로 채우며, 필수값이 비어 있으면 안내와 함께 중단한다. 회사 어댑터는 출력 폴더가 바뀌었을 때 이전 빌드의 BAT를 재사용하지 않도록 이번 빌드와 대조한다. 개인 모드의 퓨징 미리보기는 소스·이미지 전송과 현재 프로젝트의 입력 버전 저장을 수행한다. 실행에는 반환한 `--preview-revision HASH`를 사용할 수 있다. 승인·재접수는 같은 준비 파일의 prepare/send 절차를 따른다. 옵션 없는 `test run`은 TC만 수행한다. PORT-017부터 `--installer` 또는 `--flash-profile`을 전달할 때 정확한 `--flash`를 함께 지정해야 한다. [웹 입력](../../packages/gui-test-ui/src/connector_web/view.mjs) · [직결 명령](../../backend/gui_test/standalone/plugin_commands.py)

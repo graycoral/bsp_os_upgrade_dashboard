@@ -39,8 +39,8 @@ export function mountConnector(root, host) {
   <div class="fields"><label>보드 수<input id="board-count" type="number" min="1" max="32" value="1" required></label></div><p class="muted">실제 보드 COM과 통신 속도를 선택하세요. 커넥터가 TC·콘솔·PuTTY 연결을 자동으로 공유합니다.</p>
   <p id="serial-status" class="muted" role="status"></p><div class="actions"><button id="refresh-ports" type="button">COM 목록 새로고침</button></div><datalist id="port-options"></datalist><div id="board-tabs" class="subtabs" role="tablist" aria-label="보드 설정 선택"></div><div id="board-forms"></div>
   <footer class="form-footer"><button class="primary" id="save" type="submit">Windows 설정 저장</button><button id="cancel" type="button">변경 취소</button><button id="reload" type="button">최신 설정 불러오기</button></footer></form>
-  <section class="panel"><h2>이미지 퓨징 · 서버 공통 설정</h2><p class="muted">플러그인·Agent Monitor와 같은 설정입니다. Windows 로컬 경로와 Linux 서버 경로를 구분하세요.</p><p id="shared-state" class="callout">서버에 연결한 뒤 불러오세요.</p><button id="load-shared">서버 공통 설정 불러오기</button>
-  <form id="shared-form"><fieldset id="shared-fields" disabled><fieldset id="flash-fields"><label>Linux 설치 BAT 경로<input id="installer"></label><button id="browse-installer" type="button">서버 BAT 폴더 탐색</button><label>플래싱 프로파일<input id="flash-profile"></label><label>이미지 허용 폴더 (한 줄에 하나)<textarea id="installer-roots"></textarea></label></fieldset><label>Linux TC 소스 경로<input id="tc-root"></label><button id="browse-source" type="button">서버 TC 폴더 탐색</button><label>TC 기본 제한시간 · 초<input id="timeout" type="number" min="1" max="86400"></label><p class="muted">TC별 재정의와 진행 중 실행의 고정 설정은 보존합니다.</p><button id="save-shared" class="primary">서버 공통 설정 저장</button></fieldset></form>
+  <section class="panel"><h2>이미지 퓨징 · 서버 공통 설정</h2><section id="plugin-flash" aria-label="플러그인 퓨징 정보" hidden><strong id="flash-source"></strong><pre id="reported-flash"></pre></section><p id="shared-state" class="callout">서버에 연결한 뒤 불러오세요.</p><button id="load-shared">서버 공통 설정 불러오기</button>
+  <form id="shared-form"><fieldset id="shared-fields" disabled><details id="flash-editor" open><summary hidden>서버 공통 퓨징 설정 편집</summary><fieldset id="flash-fields"><label>Linux 설치 BAT 경로<input id="installer"></label><button id="browse-installer" type="button">서버 BAT 폴더 탐색</button><label>플래싱 프로파일<input id="flash-profile"></label><label>이미지 허용 폴더 (한 줄에 하나)<textarea id="installer-roots"></textarea></label></fieldset></details><label>Linux TC 소스 경로<input id="tc-root"></label><button id="browse-source" type="button">서버 TC 폴더 탐색</button><label>TC 기본 제한시간 · 초<input id="timeout" type="number" min="1" max="86400"></label><p class="muted">TC별 재정의와 진행 중 실행의 고정 설정은 보존합니다.</p><button id="save-shared" class="primary">서버 공통 설정 저장</button></fieldset></form>
   <details><summary>저장 공간 자동 정리</summary><p class="muted">기본 7일 · 20 GiB. 진행 중 작업과 실패 근거는 보존합니다. 보호 파일이 많으면 한도를 넘을 수 있습니다.</p><button id="load-storage" type="button">정리 기준 불러오기</button><form id="storage-form" hidden><label class="check"><input id="storage-enabled" type="checkbox">자동 정리</label><label>보관 기간 · 일<input id="storage-days" type="number" min="0.042" step="any" required></label><label>캐시 한도 · GiB<input id="storage-limit" type="number" min="0.001" step="any" required></label><button id="save-storage">정리 기준 저장</button></form><p id="storage-state" class="muted"></p><div class="actions"><button id="preview-cleanup" type="button">정리 대상 확인</button><button id="apply-cleanup" type="button">지금 정리</button></div><pre id="cleanup-report"></pre></details><div id="server-browser" hidden><h3>서버 폴더</h3><p id="server-folder" class="muted"></p><button id="use-folder" type="button">이 폴더 선택</button><div id="server-entries"></div></div></section></div></section>
 `;
   const q = id => root.querySelector('#' + id);
@@ -136,6 +136,22 @@ export function mountConnector(root, host) {
   let sharedSource = null, sharedDirty = false;
   q('shared-form').addEventListener('input', () => { sharedDirty = true; });
   function syncShared(value) {
+    const receipt = value.shared_monitor ? null : value.plugin_receipt;
+    const report = q('plugin-flash'), editor = q('flash-editor');
+    if (report.hidden === Boolean(receipt)) {
+      report.hidden = !receipt;
+      editor.open = !receipt;
+      editor.querySelector('summary').hidden = !receipt;
+      q('server-browser').hidden = true;
+    }
+    if (receipt) {
+      q('flash-source').textContent = '플러그인 퓨징 정보 · ' + receipt.linux_host;
+      const flash = receipt.flash;
+      q('reported-flash').textContent = value.fresh && !value.stale && value.state === 'CONNECTED' && receipt.state === 'CONNECTED'
+        ? ['Linux 설치 BAT · ' + (flash?.installer_path || '미보고'), '플래싱 프로파일 · ' + (flash?.flash_profile || '미보고'),
+           '이미지 허용 폴더 · ' + (flash?.installer_roots?.join(', ') || '미보고')].join('\n')
+        : '플러그인 연결 재확인 대기';
+    }
     const source = value.shared_source ? JSON.stringify(value.shared_source) : null;
     if (source && source !== sharedSource) {
       sharedSource = source;

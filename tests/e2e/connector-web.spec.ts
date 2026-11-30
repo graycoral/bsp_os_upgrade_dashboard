@@ -561,6 +561,26 @@ test('legacy native settings use automatic COM sharing and preserve hidden obser
   await expect(page.locator('#serial-status')).toHaveText('다음 연결 시 자동 적용');
 });
 
+test('connected plugin supplies flash settings independently of the server form',async({page})=>{
+  let flash: Record<string, unknown>|null={installer_path:'/plugin/build/install.bat',flash_profile:'plugin-board',installer_roots:['/plugin/build']};
+  await page.route('**/api/status',async route=>{
+    const response=await route.fetch(), value=await response.json();
+    if(value.state==='CONNECTED')value.plugin_receipt={state:'CONNECTED',linux_host:'build-linux',flash};
+    await route.fulfill({response,json:value});
+  });
+  await page.locator('#connection-power').click();
+  await page.locator('#settings-tab').click();
+  const report=page.getByRole('region',{name:'플러그인 퓨징 정보'});
+  await expect(report).toContainText('/plugin/build/install.bat');
+  await expect(report).toContainText('plugin-board');
+  await expect(page.locator('#installer')).toBeHidden();
+  await page.locator('#load-shared').click();
+  await expect(report).toContainText('/plugin/build/install.bat');
+  flash=null;
+  await expect(report).toContainText('미보고');
+  await expect(report).not.toContainText('plugin-board');
+});
+
 test('flash settings are visible before loading and save the Linux BAT and profile together',async({page})=>{
   const shared={revision:'fixture',integration:{installer_roots:['/images'],flash_profile_revision:'old',metadata:{keep:true}},
     timeouts:{default_seconds:120,overrides:{},source_revision:''}};

@@ -12,6 +12,7 @@ import uuid
 
 import httpx
 
+from .peer_reports import plugin_receipt
 from ..core.connector_diagnostics import diagnose_connector_endpoint, linux_local_diagnostics
 from ..core.models import TestError, digest
 from ..core.shared_settings_store import SharedSettingsStore
@@ -159,6 +160,12 @@ class DirectConnectorProxy:
                 console = _get('/v1/console', {'boards': [], 'errors': [], 'cursor': 0})
                 ctrl_settings = _get('/v1/control/settings', {})
 
+                tunnel = diagnostics.get('tunnel') or {}
+                receipt = None
+                if diagnostics.get('manager_attached') is False:
+                    receipt = plugin_receipt(tunnel, diagnostics, runner_id, headless_port=target_port)
+                elif diagnostics.get('ssh_state') == 'CONNECTED' and tunnel.get('remote_runner_port') == target_port:
+                    receipt = plugin_receipt(tunnel, diagnostics, runner_id)
                 snapshot = {
                     'fresh': True,
                     'live_status': 'ONLINE',
@@ -169,6 +176,7 @@ class DirectConnectorProxy:
                     'overall_connection_state': diagnostics.get('overall_connection_state', report.get('overall_connection_state')),
                     'mutual_diagnostics': report,
                     'diagnostics': diagnostics,
+                    'plugin_receipt': receipt,
                     'inventory': inventory,
                     'test_status': test_status,
                     'active_run': active_run_resp.get('run'),

@@ -832,7 +832,9 @@ def test_connect_delivers_linux_tc_path_without_dashboard_or_watch(tmp_path):
         shared = client.store.read()
         root = '/company/tests/linux-tcs'
         client.store.save({'expected_revision': shared['revision'],
-                           'integration': dict(shared['integration'], tc_root=root, source_roots=['/company/tests']),
+                           'integration': dict(shared['integration'], tc_root=root, source_roots=['/company/tests'],
+                                               installer_path='/plugin/build/install.bat', installer_roots=['/plugin/build'],
+                                               flash_profile='plugin-board'),
                            'timeouts': {k:v for k,v in shared['timeouts'].items() if k != 'revision'}})
         started = time.time() - 1
         assert client.diagnose()['reachable']
@@ -870,6 +872,13 @@ def test_connect_delivers_linux_tc_path_without_dashboard_or_watch(tmp_path):
             assert both['shared_settings']['integration']['tc_root'] == ''
             assert both['plugin_receipt']['state'] == 'CONNECTED'
             assert both['plugin_receipt']['settings']['integration']['tc_root'] == root
+            flash = {'installer_path': '/plugin/build/install.bat', 'installer_roots': ['/plugin/build'],
+                     'flash_profile': 'plugin-board'}
+            assert both['plugin_receipt']['flash'] == flash
+            from backend.gui_test.connector.direct_proxy import DirectConnectorProxy
+            proxy = DirectConnectorProxy(SimpleNamespace(shared_settings_store=monitor.store))
+            monitor.store.save_preferences({'preferred_connector_port': port})
+            assert proxy.probe()['plugin_receipt']['flash'] == flash
         finally:
             monitor.close()
         tunnel['transport_started_at'] = time.time() + 1
@@ -987,9 +996,11 @@ def test_settings_peer_source_and_plugin_receipt(tmp_path, peer_type, label):
     assert receipt['location'] == {}
     peer['linux_diagnostics']['plugin_location'] = {'working_directory': '../relative', 'entrypoint': '/dir/file\nname', 'extra': '/x'}
     assert plugin_receipt(tunnel, diag, 'r')['location'] == {}
+    assert receipt['flash'] == {}
     assert receipt['settings'] == report  # Omitted fields must not appear as values sent by the plugin.
     peer['linux_diagnostics']['active_shared_revision'] = 'other'
     assert plugin_receipt(tunnel, diag, 'r')['settings'] == report
+    assert plugin_receipt(tunnel, diag, 'r')['flash'] is None
     assert 'shared_settings' not in mgr._direct_shared_settings(tunnel, diag, 'r')
     peer['stale'] = True
     assert plugin_receipt(tunnel, diag, 'r')['state'] == 'STALE'

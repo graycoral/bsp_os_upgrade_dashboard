@@ -596,7 +596,7 @@ REG-0080 후속: T-210/214 잠금 회귀는 POSIX 독립 open·예외 해제·bo
 
 | ID | 요구 | 구분 | 대상 | 주 검증 |
 |---|---|---|---|---|
-| T-309 | RQ-83 | browser/local | 대시보드와 Windows 웹 수동 퓨징 설정 | 플러그인 게시 → 대시보드 저장 → 직결 미리보기 왕복, 명시 인자 우선, 누락값 차단, TC 단독 호환. [실행 기록](runs/20261123-fusing-settings.md) |
+| T-309 | RQ-83 | browser/local | 대시보드와 Windows 웹 수동 퓨징 설정 | 플러그인 게시 → 대시보드 저장 → 직결 미리보기 왕복, 명시 인자 우선, 누락값 차단, TC 단독 호환. [실행 기록](runs/20261123-fusing-settings.md) · [플러그인과 대시보드 설정이 다른 경우](runs/20261130-plugin-flash-source.md) |
 | T-310 | RQ-60, RQ-74 | local/mock | preview 후 start의 TC 패턴 생략 | 같은 프로젝트의 저장된 선택과 토큰 유지, 다른 명시 패턴 거부, preview 없는 start 기본값, 접수 응답 유실 재전송 |
 
 ## 회사 직결 커넥터 인수 계약

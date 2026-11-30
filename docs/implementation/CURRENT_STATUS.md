@@ -1,5 +1,9 @@
 # 현재 상태
 
+## 2026-11-30 · 플러그인 퓨징 정보의 출처
+
+개인 직결 모드의 이미지 퓨징 화면에 플러그인 보고값을 표시한다. 대시보드와 플러그인의 런타임이 달라도 설치 BAT, 프로파일, 허용 폴더의 출처를 확인할 수 있다. [재현과 재시험](../testing/runs/20261130-plugin-flash-source.md)
+
 ## PORT-022 회사 전달본
 
 현재 패키지에는 Windows 강제 종료와 단독 복구 도구의 SSH 소유권 처리 수정 `aa8f862`가 들어 있다. 회사 설치와 실제 장비 인수는 NOT_RUN이다. [현재 전달본](../../deliveries/company-handoff-current/00_START_HERE.md) · [두 종료 경로의 검증](../testing/runs/20261130-ssh-stop-parity.md)
