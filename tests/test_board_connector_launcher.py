@@ -360,7 +360,8 @@ def test_readonly_actions_reject_port_mutation(action):
 
 @pytest.mark.skipif(os.name != 'nt', reason='Windows CIM and process handles')
 @pytest.mark.parametrize('kind', ['python', 'ssh'])
-def test_windows_force_stop_discovers_only_profile_process(tmp_path, kind):
+@pytest.mark.parametrize('entry', ['command', 'standalone'])
+def test_windows_force_stop_discovers_only_profile_process(tmp_path, kind, entry):
     """Use disposable real processes, without a Manager receipt or board access."""
     from contextlib import ExitStack
     import socket
@@ -368,6 +369,7 @@ def test_windows_force_stop_discovers_only_profile_process(tmp_path, kind):
     from backend.gui_test.connector.windows_processes import tag_transport
 
     home = tmp_path / 'profile with spaces'
+    (home / 'runtime').mkdir(parents=True)
     with ExitStack() as stack:
         def start(argv):
             proc = stack.enter_context(subprocess.Popen(argv, cwd=tmp_path, stdin=subprocess.DEVNULL))
@@ -382,6 +384,10 @@ def test_windows_force_stop_discovers_only_profile_process(tmp_path, kind):
             command = [sys.executable, '-B', '-m', 'backend.gui_test.connector.supervisor', '--home']
             owned = start([*command, str(home)])
             foreign = start([*command, str(tmp_path / 'other')])
+            generic = tmp_path / 'other project/scripts/setup_runtime.py'
+            generic.parent.mkdir(parents=True)
+            generic.write_text('import time\ntime.sleep(120)\n')
+            unrelated_launcher = start([sys.executable, str(generic), '--home', str(home)])
         else:
             ssh = Path(os.environ['SystemRoot']) / 'System32/OpenSSH/ssh.exe'
             if not ssh.is_file():
@@ -397,11 +403,22 @@ def test_windows_force_stop_discovers_only_profile_process(tmp_path, kind):
             stack.enter_context(server.accept()[0])
             foreign = start(command)
             stack.enter_context(server.accept()[0])
-        result = emergency.force_stop(home)
+        if entry == 'standalone':
+            import shutil
+            script = tmp_path / 'stop-board-connector.py'
+            shutil.copyfile(ROOT / 'deliveries/connector-recovery' / script.name, script)
+            run = subprocess.run([sys.executable, '-IB', str(script), '--home', str(home)],
+                                 cwd=tmp_path, capture_output=True, timeout=90)
+            assert run.returncode == 0, run.stderr
+            result = json.loads((home / 'runtime/force-stop.json').read_bytes())
+        else:
+            result = emergency.force_stop(home)
         assert result['state'] == 'FORCE_STOPPED'
         role = 'manager' if kind == 'python' else 'ssh'
         assert owned.pid in [p['pid'] for p in result['discovered_processes'][role]]
         assert owned.wait(timeout=5) is not None and foreign.poll() is None
+        if kind == 'python':
+            assert unrelated_launcher.poll() is None
 
 
 @pytest.mark.skipif(os.name != 'nt', reason='Windows boot and process generation verification')

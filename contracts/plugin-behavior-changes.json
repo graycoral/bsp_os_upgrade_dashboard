@@ -79,6 +79,13 @@
         "Personal flash previews bind the resolved TC root and share a receipt across the runtime. Successful submission consumes the preview for the next build. Conflicting pending previews require the latest explicit revision.",
         "The reference HTTP client requires the installer and ordered TC patterns when unconsumed previews conflict. After acceptance, a new preview clears this conflict. An uncertain submission retains its original request."
       ]
+    },
+    {
+      "contract_version": "PORT-022",
+      "review_base": "64552b0",
+      "changes": [
+        "Windows force-stop and the offline recovery script use live profile SSH ownership records when tunnel status is missing. The recovery script also discovers owned Python and SSH processes before stopping them. Both commands recheck the profile before recording FORCE_STOPPED."
+      ]
     }
   ]
 }
