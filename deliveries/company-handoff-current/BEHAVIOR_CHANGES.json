@@ -1,14 +1,15 @@
 {
   "schema_version": 1,
-  "prior_release": "a2825d29dbfff7eb951e882cd72ffba4a831fa77841ab5205758ea78276e6a15",
-  "current_release": "761e7cd0b4442c3972575266af9ced62fe37fb11dd6443992eb967be1c1b4861",
+  "prior_release": "761e7cd0b4442c3972575266af9ced62fe37fb11dd6443992eb967be1c1b4861",
+  "current_release": "84e6ff405a084ed858d5e3e921d6516e1e4f15210c50352bf7c4fce1e85458a3",
   "baseline_matched": true,
   "entries": [
     {
       "contract_version": "PORT-022",
-      "review_base": "64552b0",
+      "review_base": "b44aab5",
       "changes": [
-        "Windows force-stop and the offline recovery script use live profile SSH ownership records when tunnel status is missing. The recovery script also discovers owned Python and SSH processes before stopping them. Both commands recheck the profile before recording FORCE_STOPPED."
+        "The personal connector shows flash settings from the connected plugin.",
+        "The Windows Host indicator requires fresh board status. Fresh status clears expired status notices. Host startup failures identify the last readiness check, process ID, ports and log path."
       ]
     }
   ]

@@ -41,7 +41,9 @@ def test_entire_plugin_copy_contains_matching_gui_artifact_and_can_reexport_with
                  'docs/testing/runs/20261129-plugin-input-guards.md',
                  'docs/testing/runs/20261129-branch-integration.md',
                  'docs/testing/runs/20261129-preview-followup.md',
-                 'docs/testing/runs/20261130-ssh-stop-parity.md'):
+                 'docs/testing/runs/20261130-ssh-stop-parity.md',
+                 'docs/testing/runs/20261130-plugin-flash-source.md',
+                 'docs/testing/runs/20261130-host-status-recovery.md'):
         assert (win_dir / path).read_bytes() == (ROOT / path).read_bytes()
         assert f'agent-monitor/{path}' in manifest['files']
     for required in delivery.REQUIRED:

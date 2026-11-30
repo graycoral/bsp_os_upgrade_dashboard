@@ -181,7 +181,7 @@ export default function TestPage({standalone=false,moduleContext=null,host:provi
   const [suites,setSuites]=useState<Data[]>([]), [profiles,setProfiles]=useState<Data[]>([]), [suiteRevision,setSuiteRevision]=useState('');
   const [suiteName,setSuiteName]=useState('My suite'), [profileName,setProfileName]=useState('My connection');
   const [error,setError]=useState(''), [notice,setNotice]=useState(''), [busy,setBusy]=useState(false), [online,setOnline]=useState(true);
-  const [directStatus,setDirectStatus]=useState<Data|null>(null);
+  const [directStatus,setDirectStatus]=useState<Data|null>();
   const [focusTc,setFocusTc]=useState(''), [events,setEvents]=useState<Data[]>([]);
   const [command,setCommand]=useState<CommandChoice>({name:'',revision:'',dirty:true});
   const [tcRepeats,setTcRepeats]=useState<Record<string,number>>({}),[cycles,setCycles]=useState(1);
@@ -311,7 +311,7 @@ export default function TestPage({standalone=false,moduleContext=null,host:provi
         if(current.current===id){setRun(old=>old&&old.id===id&&old.version>r.version?old:r);const events=await load('/runs/'+id+'/events');if(!live)return;if(current.current===id)setEvents(events);}
         if(!live)return;if(current.current===id&&supportsSessionControl&&host.ownsSession?.(r.controller)===true)await load('/runs/'+id+'/heartbeat','POST');if(!live)return;}
       if(jobId){const job=await load('/demo/jobs/'+jobId);if(!live)return;setJob(job);}
-      if(liveView&&!globalSettings){try{const ds=await load('/connector/direct/status');if(live)setDirectStatus(ds)}catch{}}
+      if(liveView&&!globalSettings){try{const ds=await load('/connector/direct/status');if(live)setDirectStatus(ds)}catch{if(live)setDirectStatus(old=>old?{...old,fresh:false}:null)}}
       const history=await load('/runs');if(!live)return;setHistory(history);setOnline(true);
     }catch{if(live)setOnline(false);}finally{pending=false;}},700);
     return()=>{live=false;controller.abort();clearInterval(timer);};},[jobId,active]);
@@ -348,7 +348,7 @@ export default function TestPage({standalone=false,moduleContext=null,host:provi
       <span className={'gt-status '+(online?'pass':'error')}>{online?'● 실행 관리자 연결됨':'● 연결 끊김 · 마지막 상태'}</span>
     </div></div>
     {error&&!cancelRun&&<div role="alert" className="gt-alert error">{error}<button onClick={()=>setError('')}>닫기</button></div>}
-    {cap?.shared_control_v1&&!globalSettings&&<SharedControl request={api} active={active} onStarted={r=>{current.current=r.id;setRun(r);host.storage.setItem(lastRunKey,r.id);void refreshLists()}}/>}
+    {cap?.shared_control_v1&&!globalSettings&&<SharedControl checkingPlugin={liveView&&directStatus===undefined} directStatus={liveView?directStatus:null} request={api} active={active} onStarted={r=>{current.current=r.id;setRun(r);host.storage.setItem(lastRunKey,r.id);void refreshLists()}}/>}
     {liveView&&!globalSettings&&directStatus?.active_run&&<section className="gt-panel" aria-label="플러그인 보드 커넥터 자율 실행">
       <div className="gt-row">
         <strong>보드 커넥터 자율 실행 {String(directStatus.active_run.run_id||'').slice(0,8)}</strong>

@@ -20,6 +20,16 @@ class SharedSettingsPanel(QGroupBox):
         self.server_source = None
         self.edit_controls = []
         form = QFormLayout(self)
+        self.flash_report = QLabel()
+        self.flash_report.setWordWrap(True)
+        self.flash_report.setTextFormat(Qt.PlainText)
+        self.flash_editor = QCheckBox('서버 공통 퓨징 설정 편집')
+        form.addRow(self.flash_report)
+        form.addRow(self.flash_editor)
+        self.flash_report.hide()
+        self.flash_editor.hide()
+        self.flash_rows = []
+        self.flash_editor.toggled.connect(self.show_flash_rows)
         self.installer = QLineEdit(); self.source = QLineEdit(); self.patterns = QLineEdit(); self.profile = QLineEdit()
         self.installer.setPlaceholderText('/srv/images/build/install.bat')
         self.source.setPlaceholderText('/srv/tc'); self.patterns.setPlaceholderText('**/*.py')
@@ -27,7 +37,10 @@ class SharedSettingsPanel(QGroupBox):
             row = QWidget(); box = QHBoxLayout(row); box.setContentsMargins(0,0,0,0); box.addWidget(field)
             button = QPushButton('서버에서 선택'); box.addWidget(button); self.edit_controls.append(button)
             button.clicked.connect(lambda checked=False, f=field, k=kind: self.browse(f, k)); form.addRow(label, row)
+            if kind == 'installer':
+                self.flash_rows.append(row)
         form.addRow('TC 패턴 (쉼표 구분)', self.patterns); form.addRow('플래싱 프로파일', self.profile)
+        self.flash_rows.append(self.profile)
         self.use_default = QCheckBox('모든 TC에 공통값 적용')
         self.seconds = QSpinBox(); self.seconds.setRange(1,86400); self.seconds.setValue(120); self.seconds.setSuffix(' 초')
         timeout = QWidget(); row = QHBoxLayout(timeout); row.setContentsMargins(0,0,0,0); row.addWidget(self.use_default); row.addWidget(self.seconds)
@@ -55,7 +68,30 @@ class SharedSettingsPanel(QGroupBox):
             return
         self.accept(value, force=True, reloaded=reloaded)
 
+    def show_flash_rows(self, visible):
+        for row in self.flash_rows:
+            self.layout().setRowVisible(row, visible)
+
+    def display_plugin_flash(self, snapshot):
+        receipt = snapshot.get('plugin_receipt') if not snapshot.get('shared_monitor') else None
+        if self.flash_report.isHidden() == bool(receipt):
+            self.flash_editor.setChecked(False)
+            self.show_flash_rows(not receipt)
+            self.flash_report.setVisible(bool(receipt))
+            self.flash_editor.setVisible(bool(receipt))
+        if receipt:
+            flash = receipt.get('flash') or {}
+            rows = ['플러그인 퓨징 정보 · ' + receipt['linux_host']]
+            if snapshot.get('fresh') and not snapshot.get('stale') and snapshot.get('state') == 'CONNECTED' and receipt['state'] == 'CONNECTED':
+                rows += ['Linux 설치 BAT · ' + (flash.get('installer_path') or '미보고'),
+                         '플래싱 프로파일 · ' + (flash.get('flash_profile') or '미보고'),
+                         '이미지 허용 폴더 · ' + (', '.join(flash.get('installer_roots', [])) or '미보고')]
+            else:
+                rows.append('플러그인 연결 재확인 대기')
+            self.flash_report.setText('\n'.join(rows))
+
     def connection(self, snapshot):
+        self.display_plugin_flash(snapshot)
         source = snapshot.get('shared_source')
         if source and source != self.server_source:
             self.server_source = source

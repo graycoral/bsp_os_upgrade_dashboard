@@ -125,6 +125,33 @@ test('common settings use existing central CAS API with timeout and source value
   expect(state.writes.at(-1)).toMatchObject({api:'/gui-test/live/integration/settings',body:{expected_revision:'shared-1',integration:{installer_path:'/images/build-2/flash.bat',flash_profile:'board-profile',tc_root:'/tc'},timeouts:{default_seconds:720,source_revision:'',overrides:{}}}});expect(state.unexpected).toEqual([]);
 });
 
+test('connected plugin supplies flash settings when dashboard defaults differ',async({page})=>{
+  const state=await fixture(page);
+  const flash:Data={installer_path:'/plugin/build/install.bat',flash_profile:'plugin-board',installer_roots:['/plugin/build']};
+  const direct:Data={fresh:true,plugin_receipt:{state:'CONNECTED',linux_host:'build-linux',flash}};
+  await page.route('**/connector/direct/status',route=>route.fulfill({json:direct}));
+  await refresh(page);
+  const report=page.getByRole('region',{name:'플러그인 퓨징 정보'});
+  await expect(report).toContainText('/plugin/build/install.bat');
+  await expect(report).toContainText('plugin-board');
+  await expect(page.getByRole('textbox',{name:/^Linux 설치 BAT/})).toBeHidden();
+  state.reads.length=0;
+  await page.reload();
+  await expect(report).toContainText('plugin-board');
+  expect(state.reads).not.toContain('/gui-test/live/integration/settings');
+  await page.getByText('대시보드 공통 설정 편집',{exact:true}).click();
+  await expect(page.getByRole('textbox',{name:/^Linux 설치 BAT/})).toHaveValue('/images/install.bat');
+  await expect(report).toContainText('/plugin/build/install.bat');
+  flash.installer_path='';
+  await refresh(page);
+  await expect(report).toContainText('미보고');
+  await expect(report).not.toContainText('/images/install.bat');
+  direct.fresh=false;
+  await refresh(page);
+  await expect(report).not.toContainText('plugin-board');
+  expect(state.writes).toEqual([]);
+});
+
 test('board count preserves removed board metadata and rejects duplicate COM assignments',async({page})=>{
   const state=await fixture(page);await page.getByText('보드·COM 설정 편집',{exact:true}).click();
   await page.getByLabel('연결할 보드 수',{exact:true}).fill('1');await page.getByRole('button',{name:'장비 설정 요청 저장'}).click();

@@ -406,7 +406,11 @@ def test_qt_first_tab_plugin_receipt(qt, tmp_path, monkeypatch):
         value = adapter.status()
         value.update(last_checked_at=time.time(), plugin_receipt={'state': 'CONNECTED', 'observed_at': time.time(),
                      'linux_host': 'linux', 'port': 8771, 'settings': {'integration': {'tc_root': '/plugin/tcs'}}})
+        value['plugin_receipt']['flash'] = {'installer_path': '/plugin/build/install.bat', 'flash_profile': 'plugin-board'}
         window.render(value)
+        assert '/plugin/build/install.bat' in window.shared_panel.flash_report.text()
+        assert 'plugin-board' in window.shared_panel.flash_report.text()
+        assert window.shared_panel.profile.isHidden()
         assert '연동 확인' in window.plugin_status.text()
         assert '#258557' in window.plugin_light.styleSheet()
         window.plugin_toggle.click()
@@ -420,6 +424,7 @@ def test_qt_first_tab_plugin_receipt(qt, tmp_path, monkeypatch):
             value['plugin_receipt']['state'] = state
             window.render(value)
             assert color in window.plugin_light.styleSheet()
+            assert 'plugin-board' not in window.shared_panel.flash_report.text()
         value['fresh'] = False
         window.render(value)
         assert '#ac7813' in window.plugin_light.styleSheet()

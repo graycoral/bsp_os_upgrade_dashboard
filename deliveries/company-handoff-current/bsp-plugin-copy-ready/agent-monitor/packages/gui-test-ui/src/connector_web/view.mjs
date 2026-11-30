@@ -39,8 +39,8 @@ export function mountConnector(root, host) {
   <div class="fields"><label>보드 수<input id="board-count" type="number" min="1" max="32" value="1" required></label></div><p class="muted">실제 보드 COM과 통신 속도를 선택하세요. 커넥터가 TC·콘솔·PuTTY 연결을 자동으로 공유합니다.</p>
   <p id="serial-status" class="muted" role="status"></p><div class="actions"><button id="refresh-ports" type="button">COM 목록 새로고침</button></div><datalist id="port-options"></datalist><div id="board-tabs" class="subtabs" role="tablist" aria-label="보드 설정 선택"></div><div id="board-forms"></div>
   <footer class="form-footer"><button class="primary" id="save" type="submit">Windows 설정 저장</button><button id="cancel" type="button">변경 취소</button><button id="reload" type="button">최신 설정 불러오기</button></footer></form>
-  <section class="panel"><h2>이미지 퓨징 · 서버 공통 설정</h2><p class="muted">플러그인·Agent Monitor와 같은 설정입니다. Windows 로컬 경로와 Linux 서버 경로를 구분하세요.</p><p id="shared-state" class="callout">서버에 연결한 뒤 불러오세요.</p><button id="load-shared">서버 공통 설정 불러오기</button>
-  <form id="shared-form"><fieldset id="shared-fields" disabled><fieldset id="flash-fields"><label>Linux 설치 BAT 경로<input id="installer"></label><button id="browse-installer" type="button">서버 BAT 폴더 탐색</button><label>플래싱 프로파일<input id="flash-profile"></label><label>이미지 허용 폴더 (한 줄에 하나)<textarea id="installer-roots"></textarea></label></fieldset><label>Linux TC 소스 경로<input id="tc-root"></label><button id="browse-source" type="button">서버 TC 폴더 탐색</button><label>TC 기본 제한시간 · 초<input id="timeout" type="number" min="1" max="86400"></label><p class="muted">TC별 재정의와 진행 중 실행의 고정 설정은 보존합니다.</p><button id="save-shared" class="primary">서버 공통 설정 저장</button></fieldset></form>
+  <section class="panel"><h2>이미지 퓨징 · 서버 공통 설정</h2><section id="plugin-flash" aria-label="플러그인 퓨징 정보" hidden><strong id="flash-source"></strong><pre id="reported-flash"></pre></section><p id="shared-state" class="callout">서버에 연결한 뒤 불러오세요.</p><button id="load-shared">서버 공통 설정 불러오기</button>
+  <form id="shared-form"><fieldset id="shared-fields" disabled><details id="flash-editor" open><summary hidden>서버 공통 퓨징 설정 편집</summary><fieldset id="flash-fields"><label>Linux 설치 BAT 경로<input id="installer"></label><button id="browse-installer" type="button">서버 BAT 폴더 탐색</button><label>플래싱 프로파일<input id="flash-profile"></label><label>이미지 허용 폴더 (한 줄에 하나)<textarea id="installer-roots"></textarea></label></fieldset></details><label>Linux TC 소스 경로<input id="tc-root"></label><button id="browse-source" type="button">서버 TC 폴더 탐색</button><label>TC 기본 제한시간 · 초<input id="timeout" type="number" min="1" max="86400"></label><p class="muted">TC별 재정의와 진행 중 실행의 고정 설정은 보존합니다.</p><button id="save-shared" class="primary">서버 공통 설정 저장</button></fieldset></form>
   <details><summary>저장 공간 자동 정리</summary><p class="muted">기본 7일 · 20 GiB. 진행 중 작업과 실패 근거는 보존합니다. 보호 파일이 많으면 한도를 넘을 수 있습니다.</p><button id="load-storage" type="button">정리 기준 불러오기</button><form id="storage-form" hidden><label class="check"><input id="storage-enabled" type="checkbox">자동 정리</label><label>보관 기간 · 일<input id="storage-days" type="number" min="0.042" step="any" required></label><label>캐시 한도 · GiB<input id="storage-limit" type="number" min="0.001" step="any" required></label><button id="save-storage">정리 기준 저장</button></form><p id="storage-state" class="muted"></p><div class="actions"><button id="preview-cleanup" type="button">정리 대상 확인</button><button id="apply-cleanup" type="button">지금 정리</button></div><pre id="cleanup-report"></pre></details><div id="server-browser" hidden><h3>서버 폴더</h3><p id="server-folder" class="muted"></p><button id="use-folder" type="button">이 폴더 선택</button><div id="server-entries"></div></div></section></div></section>
 `;
   const q = id => root.querySelector('#' + id);
@@ -136,6 +136,22 @@ export function mountConnector(root, host) {
   let sharedSource = null, sharedDirty = false;
   q('shared-form').addEventListener('input', () => { sharedDirty = true; });
   function syncShared(value) {
+    const receipt = value.shared_monitor ? null : value.plugin_receipt;
+    const report = q('plugin-flash'), editor = q('flash-editor');
+    if (report.hidden === Boolean(receipt)) {
+      report.hidden = !receipt;
+      editor.open = !receipt;
+      editor.querySelector('summary').hidden = !receipt;
+      q('server-browser').hidden = true;
+    }
+    if (receipt) {
+      q('flash-source').textContent = '플러그인 퓨징 정보 · ' + receipt.linux_host;
+      const flash = receipt.flash;
+      q('reported-flash').textContent = value.fresh && !value.stale && value.state === 'CONNECTED' && receipt.state === 'CONNECTED'
+        ? ['Linux 설치 BAT · ' + (flash?.installer_path || '미보고'), '플래싱 프로파일 · ' + (flash?.flash_profile || '미보고'),
+           '이미지 허용 폴더 · ' + (flash?.installer_roots?.join(', ') || '미보고')].join('\n')
+        : '플러그인 연결 재확인 대기';
+    }
     const source = value.shared_source ? JSON.stringify(value.shared_source) : null;
     if (source && source !== sharedSource) {
       sharedSource = source;
@@ -167,7 +183,14 @@ export function mountConnector(root, host) {
   }
   const items = new Map(), connection = []; let lastConnection = '';
   let activateSettingsBoard = () => {};
-  function message(text, error = false) { q('notice').textContent = text; q('notice').hidden = !text; q('notice').className = error ? 'notice error' : 'notice'; }
+  let noticeSource = '';
+  function message(text, error = false, source = 'action') {
+    noticeSource = text ? source : '';
+    const notice = q('notice');
+    notice.textContent = text;
+    notice.hidden = !text;
+    notice.className = error ? 'notice error' : 'notice';
+  }
   const dirty = value => { q('dirty').textContent = value ? '●' : ''; q('draft-state').textContent = value ? '저장되지 않은 변경' : '저장된 설정'; };
   q('local-form').addEventListener('input', () => dirty(true));
   q('local-form').addEventListener('invalid', event => {
@@ -284,7 +307,10 @@ export function mountConnector(root, host) {
     power.title=stopping&&busyBoard?'진행·예약·종료 불명 작업이 있어 연결을 종료할 수 없습니다.':snapshot.stale?'최근 연결 상태를 확인하고 있습니다.':stopping?'Windows 실행부와 서버 연결을 종료합니다.':'Windows 실행부와 SSH·서버 연결을 시작합니다. TC 실행과는 별개입니다.';
     q('save').disabled=pending||['CONNECTED','CONNECTING','DISCONNECTING'].includes(snapshot.state);
   }
-  function render(value){snapshot=value;renderServer();q('cleanup-state').hidden=!(value.putty_cleanup||[]).length;q('cleanup-state').textContent=(value.putty_cleanup||[]).length?'PuTTY 입력 제어권 반환 재시도 중 · '+value.putty_cleanup.map(row=>row.board_id).join(', '):'';const boards=value.boards||[];signal(q('state'),value.stale?'UNKNOWN':value.state||'WAITING',value.stale?'상태 확인 필요':states[value.state]||value.state||'준비 중');const counts=[boards.length,boards.filter(row=>row.detected).length,boards.filter(row=>row.state==='RUNNING').length];for(const [index,id] of ['registered','detected','running'].entries())q('count-'+id).textContent=counts[index]+'대';const summary='등록 '+counts[0]+'대 · 감지 '+counts[1]+'대 · 시험 중 '+counts[2]+'대';q('summary').setAttribute('aria-label',summary);q('summary').title=summary;q('freshness').textContent=value.stale?'최근 보드 상태 수신이 지연됐습니다. 표시된 정보는 과거 기록입니다.':value.state==='CONNECTED'&&value.source_ready===false?'시험 전에 환경설정에서 서버 TC 소스를 선택하세요.':'';q('freshness').hidden=!q('freshness').textContent;
+  function render(value){
+    snapshot=value;
+    if (noticeSource === 'status' && value.fresh === true && !value.stale) message('');
+    renderServer();q('cleanup-state').hidden=!(value.putty_cleanup||[]).length;q('cleanup-state').textContent=(value.putty_cleanup||[]).length?'PuTTY 입력 제어권 반환 재시도 중 · '+value.putty_cleanup.map(row=>row.board_id).join(', '):'';const boards=value.boards||[];signal(q('state'),value.stale?'UNKNOWN':value.state||'WAITING',value.stale?'상태 확인 필요':states[value.state]||value.state||'준비 중');const counts=[boards.length,boards.filter(row=>row.detected).length,boards.filter(row=>row.state==='RUNNING').length];for(const [index,id] of ['registered','detected','running'].entries())q('count-'+id).textContent=counts[index]+'대';const summary='등록 '+counts[0]+'대 · 감지 '+counts[1]+'대 · 시험 중 '+counts[2]+'대';q('summary').setAttribute('aria-label',summary);q('summary').title=summary;q('freshness').textContent=value.stale?'최근 보드 상태 수신이 지연됐습니다. 표시된 정보는 과거 기록입니다.':value.state==='CONNECTED'&&value.source_ready===false?'시험 전에 환경설정에서 서버 TC 소스를 선택하세요.':'';q('freshness').hidden=!q('freshness').textContent;
     const analyses=Array.isArray(value.analyses)?value.analyses:value.analyses?.analyses||value.pending_analyses||[];const analysis=analyses[0];const activeRun=value.active_run;q('analysis-state').textContent=[activeRun?'실행 묶음 '+activeRun.run_id.slice(0,8)+' · '+activeRun.state+(activeRun.analysis_latched?' (실패 분석 래치됨)':''):'',analysis?'플러그인 분석 · '+({PENDING:'분석 대기',ANALYZING:'분석 중',LEASED:'분석 중',HOLD:'조치 확인 대기',RETRY_READY:'재실행 준비',STOPPED:'재실행 중단'}[analysis.status]||analysis.status):''].filter(Boolean).join(' · ');
     const receipt = value.plugin_receipt;
     const current = value.fresh && !value.stale && value.state === 'CONNECTED';
@@ -314,7 +340,9 @@ export function mountConnector(root, host) {
         row.querySelector('.stage-tooltip').textContent = q('plugin-status').textContent + '\n' + description;
         continue;
       }
-      const reported=value.stages?.[key]||(key==='agent_monitor'?'OPTIONAL_OFFLINE':'WAITING'),code=value.stale&&reported==='READY'?'UNKNOWN':reported;
+      const reported=value.stages?.[key]||(key==='agent_monitor'?'OPTIONAL_OFFLINE':'WAITING');
+      const statusUnconfirmed = value.stale || (key === 'local' && value.fresh !== true);
+      const code = statusUnconfirmed && reported === 'READY' ? 'UNKNOWN' : reported;
       const status={READY:'정상',CONNECTED:'연결됨',WAITING:'대기',OPTIONAL_OFFLINE:'선택(미연결)',UNKNOWN:'확인 필요 · 최근 상태 수신 지연',AUTH_OR_CONFIG_ERROR:'인증/설정 오류',RECONNECTING:'재연결 중',REGISTRATION_FAILED:'실패'}[code]||states[code]||code;
       signal(light,code==='OPTIONAL_OFFLINE'?'DISCONNECTED':code,label+' · '+status);light.removeAttribute('title');
       row.querySelector('.stage-tooltip').textContent=label+' · '+status+'\n'+description;
@@ -416,5 +444,5 @@ export function mountConnector(root, host) {
   q('storage-form').onsubmit=event=>{event.preventDefault();if(storageValue)host.saveStorage({expected_revision:storageValue.revision,enabled:q('storage-enabled').checked,max_age_seconds:Math.round(Number(q('storage-days').value)*86400),max_bytes:Math.round(Number(q('storage-limit').value)*1024**3)});};
   q('preview-cleanup').onclick=()=>host.cleanup(true);q('apply-cleanup').onclick=()=>host.cleanup(false);
   function cleanup(value){const rows=[];for(const [name,report]of [['Linux',value],['Windows',value.connector_cleanup?.report||value.connector_cleanup]]){if(!report)continue;rows.push(name+' · '+(report.skipped_reason||report.reason||report.state||((report.dry_run?'정리 예정 ':'정리됨 ')+((report.dry_run?report.planned_bytes:report.deleted_bytes)||0)/1024**2+' MiB'))+(report.over_budget?' · 용량 한도 초과':'')+(report.batch_limited?' · 다음 주기에 계속 정리':'')+(report.measurement_complete===false?' · 일부 집계':''));}q('cleanup-report').textContent=rows.join('\n');}
-  return {render,settings,ports,shared,paths,storage,cleanup,message,preview(value){q('preview').hidden=!value;q('scenario-row').hidden=!value;},busy(value,form){pending=value;if(form)for(const input of q(form+'-form').querySelectorAll('input,select,textarea'))input.disabled=value;for(const id of ['load-storage','save-storage','preview-cleanup','apply-cleanup','save-shared','load-shared','refresh-ports','reload','cancel','scenario','browse-installer','browse-source','use-folder'])q(id).disabled=value;for(const button of root.querySelectorAll('[data-pick],#server-entries button'))button.disabled=value;if(!value && sharedValue?.offline_direct){q('tc-root').disabled=true;q('browse-source').disabled=true;}renderControls();renderMonitor(snapshot);},unavailable(text){snapshot={...snapshot,dashboard_url:'',fresh:false,stale:true,boards:(snapshot.boards||[]).map(board=>({...board,stale:true}))};render(snapshot);message(text,true);}};
+  return {render,settings,ports,shared,paths,storage,cleanup,message,preview(value){q('preview').hidden=!value;q('scenario-row').hidden=!value;},busy(value,form){pending=value;if(form)for(const input of q(form+'-form').querySelectorAll('input,select,textarea'))input.disabled=value;for(const id of ['load-storage','save-storage','preview-cleanup','apply-cleanup','save-shared','load-shared','refresh-ports','reload','cancel','scenario','browse-installer','browse-source','use-folder'])q(id).disabled=value;for(const button of root.querySelectorAll('[data-pick],#server-entries button'))button.disabled=value;if(!value && sharedValue?.offline_direct){q('tc-root').disabled=true;q('browse-source').disabled=true;}renderControls();renderMonitor(snapshot);},unavailable(text){snapshot={...snapshot,dashboard_url:'',fresh:false,stale:true,boards:(snapshot.boards||[]).map(board=>({...board,stale:true}))};render(snapshot);message(text,true,'status');}};
 }
