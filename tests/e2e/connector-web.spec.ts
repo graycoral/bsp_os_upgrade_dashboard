@@ -49,6 +49,93 @@ test('stop a ready local Host during SSH reconnect without starting a second con
   await expect(page.locator('#state')).toHaveAttribute('data-state','DISCONNECTED');
 });
 
+test('board status watchdog clears its notice on recovery and preserves later action feedback', async ({page}) => {
+  await page.clock.install({time: new Date('2026-01-01T00:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.reload();
+  const power = page.locator('#connection-power');
+  const putty = page.locator('#putty');
+  const host = page.locator('[data-stage=local] .status-indicator');
+  const notice = page.locator('#notice');
+  await power.click();
+  await expect(putty).toBeEnabled();
+  await expect(host).toHaveAttribute('data-tone', 'green');
+
+  let releaseStatus!: () => void;
+  const pendingStatus = new Promise<void>(resolve => { releaseStatus = resolve; });
+  await page.route('**/api/status', async route => {
+    await pendingStatus;
+    await route.continue();
+  });
+  try {
+    // Jump past the snapshot's 15-second TTL without completing the next poll.
+    await page.clock.fastForward(16000);
+    await expect(notice).toHaveText('최근 보드 상태가 만료됐습니다. 연결을 확인하고 새 상태를 기다리세요.');
+    await expect(host).toHaveAttribute('data-tone', 'amber');
+    await expect(page.locator('#freshness')).toBeVisible();
+    await expect(putty).toBeDisabled();
+    await expect(power).toBeDisabled();
+  } finally {
+    releaseStatus();
+  }
+
+  await expect(putty).toBeEnabled();
+  await expect(power).toBeEnabled();
+  await expect(host).toHaveAttribute('data-tone', 'green');
+  await expect(page.locator('#freshness')).toBeHidden();
+  await expect(notice).toBeHidden();
+
+  const refresh = page.waitForResponse('**/api/status');
+  await page.locator('#verify-conn').click();
+  await refresh;
+  await expect(power).toBeEnabled();
+  await expect(notice).toHaveText('연결 점검이 완료되었습니다.');
+});
+
+test('cached Host READY is amber after an unsuccessful probe until fresh inventory returns', async ({page}) => {
+  let phase = 'CONNECTED';
+  await page.route('**/api/status', async route => {
+    const response = await route.fetch();
+    const value = await response.json();
+    if (value.state === 'CONNECTED' && phase !== 'CONNECTED') {
+      value.state = phase;
+      value.fresh = false;
+      value.stale = false;
+      value.boards = value.boards.map(board => ({...board, stale: true}));
+      if (phase === 'ERROR') value.error = 'Windows Host 상태를 조회하지 못했습니다.';
+      if (phase === 'RECONNECTING') value.stages.ssh = 'RECONNECTING';
+    }
+    await route.fulfill({response, json: value});
+  });
+
+  const state = page.locator('#state');
+  const host = page.locator('[data-stage=local] .status-indicator');
+  const ssh = page.locator('[data-stage=ssh] .status-indicator');
+  const putty = page.locator('#putty');
+  await page.locator('#connection-power').click();
+  await expect(state).toHaveAttribute('data-state', 'CONNECTED');
+  await expect(host).toHaveAttribute('data-tone', 'green');
+  await expect(putty).toBeEnabled();
+
+  phase = 'ERROR';
+  await expect(state).toHaveAttribute('data-state', 'ERROR');
+  await expect(host).toHaveAttribute('data-tone', 'amber');
+  await expect(ssh).toHaveAttribute('data-tone', 'green');
+  await expect(putty).toBeDisabled();
+  await expect(page.locator('#error')).toHaveText('Windows Host 상태를 조회하지 못했습니다.');
+
+  phase = 'RECONNECTING';
+  await expect(state).toHaveAttribute('data-state', 'RECONNECTING');
+  await expect(host).toHaveAttribute('data-tone', 'amber');
+  await expect(ssh).toHaveAttribute('data-state', 'RECONNECTING');
+  await expect(putty).toBeDisabled();
+
+  phase = 'CONNECTED';
+  await expect(state).toHaveAttribute('data-state', 'CONNECTED');
+  await expect(host).toHaveAttribute('data-tone', 'green');
+  await expect(putty).toBeEnabled();
+});
+
 test('Agent Monitor action follows the live connection and removes the old loopback link', async ({page}) => {
   const url = 'http://127.0.0.1:19876/';
   let state = 'CONNECTED', dashboardUrl = '', unavailable = false;
@@ -72,6 +159,7 @@ test('Agent Monitor action follows the live connection and removes the old loopb
 
   unavailable = false;
   await expect(link).toBeVisible();
+  await expect(page.locator('#notice')).toBeHidden();
   state = 'RECONNECTING';
   await expect(page.locator('#state')).toHaveAttribute('data-state','RECONNECTING');
   await expect(link).toBeHidden();

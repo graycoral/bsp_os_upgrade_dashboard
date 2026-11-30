@@ -79,6 +79,33 @@ def attach_direct_dashboard_url(value, ssh_supervisor):
     value['stages']['agent_monitor'] = 'CONNECTED' if url or agent_connected else 'OPTIONAL_OFFLINE'
 
 
+def _host_start_probe_error(receipt, lock_path):
+    import httpx
+
+    url = f"http://127.0.0.1:{receipt['runner_port']}/v1/identity"
+    try:
+        with httpx.Client(timeout=1.5, trust_env=False, follow_redirects=False) as client:
+            response = client.get(url)
+    except httpx.RequestError as exc:
+        return f'/v1/identity 연결 실패 ({type(exc).__name__})'
+    if response.status_code != 200:
+        return f'/v1/identity HTTP {response.status_code}'
+    try:
+        identity = response.json()
+    except ValueError:
+        return '/v1/identity 응답 형식 오류'
+    if not isinstance(identity, dict):
+        return '/v1/identity 응답 형식 오류'
+    if identity.get('runner_id') != receipt['runner_id']:
+        return '/v1/identity runner_id 불일치'
+    try:
+        if not _lock_held(lock_path):
+            return 'runner.lock 미확인'
+    except (OSError, ValueError):
+        return 'runner.lock 확인 실패'
+    return None
+
+
 class Manager:
     DEFAULT_LOCAL_HOST_PORT = 8772
     auto_connect_error = ''
@@ -335,7 +362,7 @@ class Manager:
         owner = process_identity(os.getpid())
         launch_id = secrets.token_hex(16)
         startup_path = self.runtime.resolve() / f'launch-{launch_id}.json'
-        log_path = self.runtime / 'setup-runner.log'
+        log_path = startup_path.with_name('setup-runner.log')
         runner = [str(Path(sys.executable)), '--runner'] if is_frozen() else [str(Path(sys.executable)), '-B', '-m', 'backend.gui_test.execution.host']
         cmd = [
             *runner,
@@ -363,32 +390,68 @@ class Manager:
             kwargs['creationflags'] = subprocess.CREATE_NEW_PROCESS_GROUP
         with log_path.open('ab') as log:
             process = subprocess.Popen(cmd, stdout=log, stderr=log, **kwargs)
-        child = process_identity(process.pid)
-        import httpx
-        receipt = None
+        child = None
+        actual_port = None
+        ready = False
+        issue = 'Host 프로세스 식별 정보 미확인'
+        lock_path = self.runtime / 'runner.lock'
         for _ in range(80):
             if process.poll() is not None:
-                raise TestError(f'Host 프로세스가 시작 중 종료되었습니다 (코드 {process.returncode}).', 'HOST_START_FAILED', 500)
+                break
+            if child is None:
+                try:
+                    child = process_identity(process.pid)
+                    issue = 'Host 프로세스 식별 정보 미확인'
+                except OSError:
+                    issue = 'Host 프로세스 식별 정보 조회 실패'
+                if child is None:
+                    time.sleep(0.1)
+                    continue
+                # The original Popen handle must still be live after the PID lookup.
+                if process.poll() is not None:
+                    break
             try:
                 receipt = read_startup(startup_path, launch_id=launch_id, owner=owner, runner=child)
-            except (ValueError, OSError):
-                receipt = None
-            if receipt is not None:
-                url = f"http://127.0.0.1:{receipt['runner_port']}"
+            except ValueError:
+                issue = '시작 기록 검증 실패'
+            except OSError:
+                issue = '시작 기록 읽기 실패'
+            else:
+                if receipt is None:
+                    issue = '시작 기록 대기 중'
+                    time.sleep(0.1)
+                    continue
+                actual_port = receipt['runner_port']
+                issue = _host_start_probe_error(receipt, lock_path)
+                if issue is not None:
+                    time.sleep(0.1)
+                    continue
+                runner = receipt['runner']
                 try:
-                    with httpx.Client(timeout=1.5, trust_env=False, follow_redirects=False) as c:
-                        r = c.get(url + '/v1/identity')
-                        if r.status_code == 200 and r.json().get('runner_id') == receipt['runner_id']:
-                            if _lock_held(self.runtime / 'runner.lock'):
-                                break
-                except Exception:
-                    pass
+                    ready = (process_identity(process.pid) == child and
+                             (runner == child or process_identity(runner['pid']) == runner))
+                except OSError:
+                    ready = False
+                if ready:
+                    break
+                issue = 'Host 프로세스 식별 정보 재확인 실패'
             time.sleep(0.1)
-        else:
-            process.terminate()
-            raise TestError('Host 준비 시간이 초과되었습니다.', 'HOST_START_TIMEOUT', 500)
 
-        actual_port = int(receipt['runner_port'])
+        diagnostics = (f"PID {process.pid}, 요청 포트 {port}, 실제 포트 {actual_port or '미확인'}. "
+                       f'로그 {log_path}')
+        exit_code = process.poll()
+        if exit_code is not None:
+            raise TestError(f'Host 프로세스가 시작 중 종료되었습니다 (코드 {exit_code}). {diagnostics}',
+                            'HOST_START_FAILED', 500)
+        if not ready:
+            try:
+                process.terminate()
+            except OSError:
+                if process.poll() is None:
+                    issue += ' · 시작 프로세스 종료 실패'
+            raise TestError(f'Host 준비 시간이 초과되었습니다. {issue}. {diagnostics}',
+                            'HOST_START_TIMEOUT', 500)
+
         host_receipt = {
             'version': 2,
             'launch_id': launch_id,
@@ -563,7 +626,8 @@ class Manager:
                 self.connect()
             except Exception as exc:
                 self.auto_connect_requested = False
-                self.auto_connect_error = '자동 연결 실패 · ' + redact(str(exc))
+                detail = f'{exc.message} ({exc.code})' if isinstance(exc, TestError) else str(exc)
+                self.auto_connect_error = '자동 연결 실패 · ' + redact(detail)
                 self.log.error('%s', self.auto_connect_error)
 
     def connect(self):
