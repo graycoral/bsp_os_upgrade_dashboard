@@ -49,6 +49,29 @@ test('stop a ready local Host during SSH reconnect without starting a second con
   await expect(page.locator('#state')).toHaveAttribute('data-state','DISCONNECTED');
 });
 
+test('board indicator and PuTTY follow serial port release on the next status poll', async ({page}) => {
+  let occupied = true;
+  await page.route('**/api/status', async route => {
+    const response = await route.fetch();
+    const value = await response.json();
+    if (value.state === 'CONNECTED' && occupied) {
+      const board = value.boards[0];
+      board.state = 'ERROR';
+      board.serial_proxy.state = 'ERROR';
+      board.serial_proxy.code = 'SERIAL_OPEN_FAILED';
+    }
+    await route.fulfill({response, json: value});
+  });
+  await page.locator('#connection-power').click();
+  const board = page.locator('#board-state');
+  const putty = page.locator('#putty');
+  await expect(board).toHaveAttribute('data-state', 'ERROR');
+  await expect(putty).toBeDisabled();
+  occupied = false;
+  await expect(board).toHaveAttribute('data-state', 'CONNECTED');
+  await expect(putty).toBeEnabled();
+});
+
 test('board status watchdog clears its notice on recovery and preserves later action feedback', async ({page}) => {
   await page.clock.install({time: new Date('2026-01-01T00:00:00Z')});
   await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));

@@ -94,7 +94,7 @@ Windows 사용자 진입은 루트 `board-connector.cmd`로 통일한다. thin C
 
 ## 포트 멀티플렉서 · RQ-66 / D-70
 
-관리 GUI/시작 경로는 `serial_transport=proxy`를 사용한다. 기존 native 또는 필드 누락 프로파일도 실행·예약·UNKNOWN이 없고 setup-launch/runner 잠금을 확보했을 때 백업 후 자동 전환한다. 설정 저장과 공통 desired 적용도 같은 종료 확인을 거친다. 숨겨진 RX·비활성 보드 설정은 보존한다. Host의 runner.lock 확보 후 Multiplexers가 물리 COM을 한 번 열고, 보드별 loopback RPC/Raw TCP 포트를 OS에 배정받는다. GUI는 IPC로 상태·제어를 요청하며 포트를 직접 열지 않는다. GUI 종료 후 Host/SSH/로그 수명은 유지한다. ADB USB 서버 프록시는 이 UART 변경과 별개이며 이번 구현에 포함하지 않는다.
+관리 GUI/시작 경로는 `serial_transport=proxy`를 사용한다. 기존 native 또는 필드 누락 프로파일도 실행·예약·UNKNOWN이 없고 setup-launch/runner 잠금을 확보했을 때 백업 후 자동 전환한다. 설정 저장과 공통 desired 적용도 같은 종료 확인을 거친다. 숨겨진 RX·비활성 보드 설정은 보존한다. Host의 runner.lock 확보 후 Multiplexers가 물리 COM을 한 번 열고, 보드별 loopback RPC/Raw TCP 포트를 OS에 배정받는다. 최초 COM 열기가 운영체제 오류로 실패하면 해당 보드가 1초 간격으로 다시 시도한다. 외부 프로그램이 포트를 반환하면 같은 Host에서 콘솔 구독과 보드 상태가 갱신된다. GUI는 IPC로 상태·제어를 요청하며 포트를 직접 열지 않는다. GUI 종료 후 Host/SSH/로그 수명은 유지한다. ADB USB 서버 프록시는 이 UART 변경과 별개이며 이번 구현에 포함하지 않는다.
 
 TC는 기존 `import serial`·`from serial import Serial` 및 COM 인자를 유지한다. Host는 런타임의 코드 해시별 디렉터리에 bootstrap과 어댑터를 준비하고, TC용 Python에서 소스 실행 전에 pySerial 호출을 프로세스 내부 프록시로 연결한다. 원본 TC·저장된 argv는 보존한다. 프록시 설치 후 기존 패키지 경로·.pth·시작 hook을 불러오며 venv 설정을 유지한다. 초기화·해시 확인 실패는 TC 실행 전에 종료한다. 사용자가 토큰·포트·주소를 입력하지 않는다. 실행 lease는 서비스 연결 토큰과 달리 한 작업의 제어권/오래된 연결 거부용이며 설정·argv·DB·로그에 저장하지 않는다. 어댑터는 pySerial SerialBase를 사용하고 물리 COM fallback은 없다. 독립 Python subprocess·네이티브 COM 프로그램·OS 핸들·inter_byte_timeout·RS485는 자동 변환 범위 밖이다. 지원하지 않는 통신 옵션은 명시 오류로 반환한다.
 

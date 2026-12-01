@@ -14,6 +14,7 @@ import time
 from ..core.models import TestError
 
 MAX_FRAME = 100_000
+OPEN_RETRY_SECONDS = 1.0
 
 
 class Subscription:
@@ -92,31 +93,54 @@ class PortMultiplexer:
 
     def start(self):
         with self.lock:
-            if self.started: return
+            if self.started or self.stop.is_set(): return
             self.started = True
-            try:
-                if self.factory:
-                    self.port = self.factory(self.board, self.config)
-                else:
-                    import serial
-                    port = serial.Serial(port=None, baudrate=self.config.get('baudrate', 115200),
-                                         timeout=.05, write_timeout=2)
-                    # Do not pulse reset/control lines when a viewer connects.
-                    port.dtr = self.config.get('dtr', False)
-                    port.rts = self.config.get('rts', False)
-                    port.port = self.board['com']; self.port = port; port.open()
-                for kind in ('rpc', 'raw'):
-                    listener = socket.socket()
-                    listener.bind(('127.0.0.1', 0)); listener.listen(4); listener.settimeout(.2)
-                    self.listeners.append(listener)
-                    setattr(self, kind + '_port', listener.getsockname()[1])
-                    self._thread(self._accept, listener, kind)
-                self._thread(self._read)
-            except Exception:
-                self.error = 'SERIAL_OPEN_FAILED'
-                if self.port: self.port.close(); self.port = None
-                for listener in self.listeners: listener.close()
-                self.listeners.clear()
+            if self._needs_open_retry():
+                self._thread(self._retry_initial_open)
+
+    def _retry_initial_open(self):
+        while not self.stop.wait(OPEN_RETRY_SECONDS):
+            with self.lock:
+                if self.stop.is_set() or not self._needs_open_retry():
+                    return
+
+    def _needs_open_retry(self):
+        """Called under lock, only until the first successful physical open."""
+        try:
+            if self.factory:
+                self.port = self.factory(self.board, self.config)
+            else:
+                import serial
+                port = serial.Serial(port=None, baudrate=self.config.get('baudrate', 115200),
+                                     timeout=.05, write_timeout=2)
+                # Do not pulse reset/control lines when a viewer connects.
+                port.dtr = self.config.get('dtr', False)
+                port.rts = self.config.get('rts', False)
+                port.port = self.board['com']
+                port.open()
+                self.port = port
+        except Exception as exc:
+            self.error = 'SERIAL_OPEN_FAILED'
+            return isinstance(exc, OSError)
+
+        try:
+            for kind in ('rpc', 'raw'):
+                listener = socket.socket()
+                self.listeners.append(listener)
+                listener.bind(('127.0.0.1', 0)); listener.listen(4); listener.settimeout(.2)
+                setattr(self, kind + '_port', listener.getsockname()[1])
+            for listener, kind in zip(self.listeners, ('rpc', 'raw')):
+                self._thread(self._accept, listener, kind)
+            self.error = ''
+            self._thread(self._read)
+        except Exception:
+            self.error = 'SERIAL_OPEN_FAILED'
+            self.port.close()
+            self.port = None
+            for listener in self.listeners: listener.close()
+            self.listeners.clear()
+            self.rpc_port = self.raw_port = None
+        return False
 
     def _thread(self, fn, *args):
         def run():

@@ -1,6 +1,9 @@
 import json
+import os
 import queue
 import socket
+import subprocess
+import sys
 import threading
 import time
 
@@ -49,6 +52,114 @@ def wait_for(fn):
         if fn(): return
         time.sleep(.01)
     assert fn()
+
+
+def test_external_serial_release_updates_live_inventory_and_console(tmp_path):
+    from fastapi.testclient import TestClient
+    from backend.gui_test.execution.host import Host, create_app
+
+    host = Host({'boards': [BOARD], 'serial_transport': 'proxy'}, tmp_path, ports=lambda: {'COM7'})
+    port = FakePort()
+    occupied = threading.Event()
+    occupied.set()
+    successful_opens = []
+
+    def open_port(board, config):
+        if occupied.is_set():
+            raise PermissionError(13, 'COM7 is in use')
+        successful_opens.append(board['com'])
+        return port
+
+    host.multiplexers.ports['board-a'].factory = open_port
+    client = TestClient(create_app(host), client=('127.0.0.1', 123))
+
+    def board():
+        return client.get('/v1/inventory').json()['boards'][0]
+
+    control = {'board_id': 'board-a', 'manual': True}
+    try:
+        host.recover()
+        wait_for(lambda: board()['console_code'] == 'OBSERVER_UNAVAILABLE')
+        blocked = board()
+        assert blocked['detected'] and blocked['state'] == 'ERROR'
+        assert blocked['serial_proxy']['code'] == 'SERIAL_OPEN_FAILED'
+        assert blocked['serial_proxy']['putty_port'] is None
+        assert client.post('/v1/serial-control', json=control).status_code == 409
+
+        occupied.clear()
+        wait_for(lambda: board()['state'] == 'CONNECTED')
+        restored = board()
+        assert restored['console_code'] == 'CONSOLE_READY'
+        assert restored['serial_proxy']['state'] == 'READY'
+        assert restored['serial_proxy']['putty_port']
+        assert client.post('/v1/serial-control', json=control).status_code == 200
+        port.input.put(b'UART recovered\n')
+        wait_for(lambda: 'UART recovered' in client.get('/v1/console').json()['boards'][0]['text'])
+        assert successful_opens == ['COM7']
+        assert port.written == []
+    finally:
+        client.close()
+        host.close()
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='requires a POSIX pseudo-terminal')
+def test_external_process_releases_exclusive_uart():
+    import serial
+
+    master, slave = os.openpty()
+    device = os.ttyname(slave)
+    os.close(slave)
+    code = (
+        "import serial, sys\n"
+        "with serial.Serial(sys.argv[1], exclusive=True) as port:\n"
+        "    print('occupied', flush=True)\n"
+        "    sys.stdin.read(1)\n"
+    )
+    def open_port(board, config):
+        return serial.Serial(device, exclusive=True, timeout=.05)
+
+    mux = PortMultiplexer(BOARD, factory=open_port)
+    try:
+        with subprocess.Popen([sys.executable, '-c', code, device], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE) as external:
+            try:
+                assert external.stdout.readline() == b'occupied\n'
+                mux.start()
+                assert mux.snapshot()['code'] == 'SERIAL_OPEN_FAILED'
+            finally:
+                external.communicate(b'x', timeout=5)
+            assert external.returncode == 0
+        wait_for(lambda: mux.snapshot()['state'] == 'READY')
+        reader = mux.subscribe()
+        try:
+            os.write(master, b'after release\n')
+            wait_for(lambda: reader.pending_bytes() == len(b'after release\n'))
+            assert reader.read() == b'after release\n'
+        finally:
+            reader.close()
+    finally:
+        mux.close()
+        os.close(master)
+
+
+def test_shutdown_while_serial_is_occupied_cancels_open_retry(monkeypatch):
+    from backend.gui_test.connector import multiplexer
+
+    monkeypatch.setattr(multiplexer, 'OPEN_RETRY_SECONDS', .02)
+    attempts = []
+    def deny(board, config):
+        attempts.append(board['com'])
+        raise PermissionError(13, 'occupied')
+
+    mux = PortMultiplexer(BOARD, factory=deny)
+    try:
+        mux.start()
+        wait_for(lambda: len(attempts) >= 2)
+    finally:
+        mux.close()
+    count = len(attempts)
+    mux.start()
+    assert not mux.threads and len(attempts) == count
 
 
 def test_one_physical_open_fanout_and_independent_reset(mux,monkeypatch):
