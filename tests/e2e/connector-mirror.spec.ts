@@ -219,15 +219,16 @@ test('hung refresh expires local freshness before another Windows command can be
   state.hold=false;for(const release of state.held)release();expect(state.writes).toEqual([]);
 });
 
-test('legacy native mirror requests automatic sharing without RX controls or premature application claims',async({page})=>{
+test('mirror switches from legacy sharing to direct console and preserves inactive data',async({page})=>{
   const state=await fixture(page);const inactive={board:{board_id:'c',host:'WIN',com:'COM29'},name:'Saved board',baudrate:9600,observer:{port:'COM29',rx_only_confirmed:false},company:{keep:true}};
   state.value.projection.profile.serial_transport='native';for(const board of state.value.inventory.boards)delete board.serial_proxy;state.value.projection.profile.console_observers={a:{port:'COM7',rx_only_confirmed:false,control_lines_isolated:true}};state.value.projection.profile.connector_inactive_boards=[inactive];await refresh(page);
   await page.getByText('보드·COM 설정 편집',{exact:true}).click();
-  await expect(page.getByRole('button',{name:'선택 보드 PuTTY 열기'})).toBeDisabled();await expect(page.getByLabel('시리얼 연결 방식',{exact:true})).toHaveCount(0);await expect(page.getByLabel(/RX/)).toHaveCount(0);await expect(page.getByText('다음 연결 시 자동 적용',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'선택 보드 PuTTY 열기'})).toBeDisabled();await expect(page.getByRole('combobox',{name:'시리얼 연결 방식',exact:true})).toHaveValue('proxy');await expect(page.getByLabel(/RX/)).toHaveCount(0);await expect(page.getByText('다음 연결 시 자동 적용',{exact:true})).toBeVisible();
+  await page.getByRole('combobox',{name:'시리얼 연결 방식'}).selectOption('console');
   await page.getByLabel('COM 포트',{exact:true}).first().selectOption('COM9');await page.getByRole('button',{name:'장비 설정 요청 저장'}).click();
   await expect.poll(()=>state.writes.length).toBe(1);
-  expect(state.writes[0].body.settings.serial_transport).toBe('proxy');expect(state.writes[0].body.settings.console_observers).toBeUndefined();expect(state.writes[0].body.settings.connector_inactive_boards).toEqual([inactive]);
+  expect(state.writes[0].body.settings.serial_transport).toBe('console');expect(state.writes[0].body.settings.console_observers).toBeUndefined();expect(state.writes[0].body.settings.connector_inactive_boards).toEqual([inactive]);
   await expect(page.getByText('다음 연결 시 자동 적용',{exact:true})).toBeVisible();await expect(page.getByRole('region',{name:'Windows 장비 설정 적용 상태'})).toContainText('적용 대기');
-  state.value.projection.profile.serial_transport='proxy';for(const board of state.value.inventory.boards)board.serial_proxy={state:'READY',owner:null};await refresh(page);
+  state.value.projection.profile.serial_transport='console';for(const board of state.value.inventory.boards)board.serial_transport='console';await refresh(page);
   await expect(page.getByText('다음 연결 시 자동 적용',{exact:true})).toHaveCount(0);expect(state.unexpected).toEqual([]);
 });

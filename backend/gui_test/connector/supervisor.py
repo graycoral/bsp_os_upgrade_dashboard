@@ -1089,6 +1089,8 @@ class Manager:
             raise TestError('보드의 최근 연결 상태를 확인하세요.', 'CONNECTOR_STALE', 409)
         if any(b['state'] in {'RUNNING', 'UNKNOWN', 'RESERVED'} and b.get('serial_proxy', {}).get('owner') != 'manual' for b in value['boards']) or proxy.get('owner'):
             raise TestError('시험·예약·확인 필요 작업 또는 다른 콘솔 입력이 사용 중입니다.', 'SERIAL_BUSY', 409)
+        if board.get('serial_transport') == 'console':
+            raise TestError('PuTTY를 사용하려면 가상 포트 공유를 선택하세요.', 'SERIAL_SHARING_REQUIRED', 409)
         if proxy.get('state') != 'READY' or type(port) is not int or not 1 <= port <= 65535:
             raise TestError('보드 프록시가 준비되지 않았습니다.', 'SERIAL_UNAVAILABLE', 409)
         if proxy.get('putty_connected'): raise TestError('이 보드의 PuTTY 연결이 이미 열려 있습니다.', 'SERIAL_BUSY', 409)

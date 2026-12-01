@@ -276,6 +276,7 @@ class FlashService:
             if previous:
                 if previous[0] != fingerprint: raise TestError('Preparation ID conflict', 'IDEMPOTENCY_CONFLICT')
                 return json.loads(previous[1])
+            self.host.require_serial_control()
             if batch['state'] != 'RESERVED' or batch.get('prepare_id'):
                 raise TestError('Batch preparation was already submitted', 'BATCH_NOT_READY')
             self.verify_profile_revision(req.profile, req.profile_revision)
@@ -421,6 +422,7 @@ class FlashService:
                 if previous[0] != fingerprint:
                     raise TestError('Pipeline ID reused with different content', 'IDEMPOTENCY_CONFLICT')
                 return json.loads(previous[1])
+            self.host.require_serial_control()
             self.host.batches.check_unowned(c)
             if any(json.loads(r[0])['state'] in {'RUNNING', 'UNKNOWN'} for r in c.execute('SELECT data FROM jobs')):
                 raise TestError('Windows host is reserved', 'RESERVATION_CONFLICT')

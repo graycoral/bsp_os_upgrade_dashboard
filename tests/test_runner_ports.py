@@ -249,7 +249,7 @@ def test_windows_custom_port_is_shared_by_listener_probe_readiness_and_tunnel(
     assert setup.TOKEN_ENV not in spawned[1][1]["env"]
     assert runner.signals == [setup.signal.CTRL_BREAK_EVENT]
     assert "http://127.0.0.1:18766" in capsys.readouterr().out
-    assert json.loads(w.config.read_bytes()) == dict(json.loads(before), serial_transport='proxy')
+    assert json.loads(w.config.read_bytes()) == dict(json.loads(before), serial_transport='console')
     assert any(p.read_bytes() == before for p in w.config.parent.glob('*.bak'))
 
 

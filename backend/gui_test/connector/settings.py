@@ -10,12 +10,12 @@ class Settings:
     def __init__(self, home): self.home = Path(home); self.path = self.home / 'windows-runner.json'
 
     def read(self):
-        return json.loads(self.path.read_text(encoding='utf-8-sig')) if self.path.exists() else {'boards': [], '_setup': {}, 'serial_transport': 'proxy'}
+        return json.loads(self.path.read_text(encoding='utf-8-sig')) if self.path.exists() else {'boards': [], '_setup': {}, 'serial_transport': 'console'}
 
     def save(self, patch, *, migration_checked=False):
         from scripts.setup_runtime import save_json
         value = self.validate(patch)
-        if self.read().get('serial_transport', 'native') != 'proxy' and not migration_checked:
+        if self.read().get('serial_transport') != value['serial_transport'] and not migration_checked:
             from .automatic_serial import idle_records
             from ..execution.launch import LaunchLock
             with LaunchLock(self.home / 'runtime' / 'setup-launch.lock'), LaunchLock(self.home / 'runtime' / 'runner.lock'):
@@ -68,7 +68,7 @@ class Settings:
             raise TestError('Unsupported connector settings', 'CONNECTOR_CONFIG')
         value.update({key: item for key, item in patch.items() if key != 'flashing'})
         from .automatic_serial import automatic_transport
-        value['serial_transport'] = automatic_transport(value.get('serial_transport', 'native'))
+        value['serial_transport'] = automatic_transport(value.get('serial_transport', 'console'))
         settings = value.get('serial_settings', {})
         if not isinstance(settings, dict): raise TestError('Invalid serial settings', 'CONNECTOR_CONFIG')
         for cfg in settings.values():

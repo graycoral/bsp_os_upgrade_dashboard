@@ -17,6 +17,18 @@ MAX_FRAME = 100_000
 OPEN_RETRY_SECONDS = 1.0
 
 
+def open_board_port(com, config):
+    import serial
+    port = serial.Serial(port=None, baudrate=config.get('baudrate', 115200),
+                         timeout=.05, write_timeout=2)
+    # Do not pulse reset/control lines when a viewer connects.
+    port.dtr = config.get('dtr', False)
+    port.rts = config.get('rts', False)
+    port.port = com
+    port.open()
+    return port
+
+
 class Subscription:
     def __init__(self, mux, limit=262144):
         self.mux = mux
@@ -110,15 +122,7 @@ class PortMultiplexer:
             if self.factory:
                 self.port = self.factory(self.board, self.config)
             else:
-                import serial
-                port = serial.Serial(port=None, baudrate=self.config.get('baudrate', 115200),
-                                     timeout=.05, write_timeout=2)
-                # Do not pulse reset/control lines when a viewer connects.
-                port.dtr = self.config.get('dtr', False)
-                port.rts = self.config.get('rts', False)
-                port.port = self.board['com']
-                port.open()
-                self.port = port
+                self.port = open_board_port(self.board['com'], self.config)
         except Exception as exc:
             self.error = 'SERIAL_OPEN_FAILED'
             return isinstance(exc, OSError)

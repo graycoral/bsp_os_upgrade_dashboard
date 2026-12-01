@@ -651,6 +651,25 @@ test('connection notices share the stage line, wrap long messages and stay visib
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
 
+test('serial mode survives settings reload and direct console receives without PuTTY', async ({page}) => {
+  for (const mode of ['console', 'proxy']) {
+    await page.getByRole('button',{name:'환경설정', exact:true}).click();
+    await page.getByLabel('시리얼 연결 방식').selectOption(mode);
+    const saved = page.waitForResponse(r => r.url().endsWith('/api/settings') && r.request().method() === 'POST');
+    await page.locator('#save').click();
+    expect((await (await saved).json()).profile.serial_transport).toBe(mode);
+    await page.locator('#reload').click();
+    await expect(page.locator('#transport')).toHaveValue(mode);
+    await page.locator('#overview-tab').click();
+    await page.locator('#connection-power').click();
+    await expect(page.locator('#log')).toHaveValue(/U-Boot/);
+    if (mode === 'console') await expect(page.locator('#putty')).toBeDisabled();
+    else await expect(page.locator('#putty')).toBeEnabled();
+    await page.locator('#connection-power').click();
+    await expect(page.locator('#state')).toHaveAttribute('data-state','DISCONNECTED');
+  }
+});
+
 test('legacy native settings use automatic COM sharing and preserve hidden observer and inactive data',async({page})=>{
   const observer={port:'COM7',rx_only_confirmed:false,control_lines_isolated:true,company:{keep:'observer'}};
   const inactive={board:{board_id:'saved-board',host:'WIN',com:'COM29',extra:'keep'},name:'Saved board',baudrate:9600,observer:{port:'COM29',rx_only_confirmed:true,control_lines_isolated:false},company:{keep:'inactive'}};
@@ -664,7 +683,7 @@ test('legacy native settings use automatic COM sharing and preserve hidden obser
   });
   await page.route('**/api/status',async route=>{const response=await route.fetch(),value=await response.json();for(const board of value.boards||[])delete board.serial_proxy;await route.fulfill({json:value});});
   await page.getByRole('button',{name:'환경설정'}).click();await page.locator('#reload').click();
-  await expect(page.locator('#transport')).toHaveCount(0);await expect(page.locator('[name=rx],[name=confirmed]')).toHaveCount(0);
+  await expect(page.locator('#transport')).toHaveValue('proxy');await expect(page.locator('[name=rx],[name=confirmed]')).toHaveCount(0);
   await expect(page.locator('#serial-status')).toHaveText('다음 연결 시 자동 적용');
   await page.locator('#board-forms input[name=com]').first().fill('COM9');await page.locator('#save').click();
   await expect.poll(()=>posted?.profile.serial_transport).toBe('proxy');

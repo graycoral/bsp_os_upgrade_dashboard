@@ -28,8 +28,11 @@ def example(name):
 
 
 @contextmanager
-def mock_board(tmp_path, monkeypatch):
-    _, _, host, app = _setup_host(tmp_path, with_flash=True)
+def mock_board(tmp_path, monkeypatch, serial_transport='native'):
+    if serial_transport == 'console':
+        from backend.gui_test.tests.test_serial_multiplexer import FakePort
+        monkeypatch.setattr('backend.gui_test.connector.multiplexer.open_board_port', lambda *_: FakePort())
+    _, _, host, app = _setup_host(tmp_path, with_flash=True, serial_transport=serial_transport)
     # Leave the accepted run queued so concurrency and busy checks are deterministic.
     monkeypatch.setattr(host.connector, 'start_worker', lambda: None)
     with TestClient(app, base_url='http://127.0.0.1:8771', client=('127.0.0.1', 5100)) as client:
@@ -41,8 +44,8 @@ def mock_board(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def board(tmp_path, monkeypatch):
-    with mock_board(tmp_path, monkeypatch) as result:
+def board(tmp_path, monkeypatch, request):
+    with mock_board(tmp_path, monkeypatch, getattr(request, 'param', 'native')) as result:
         yield result
 
 
@@ -377,6 +380,21 @@ elif args[0] == 'shell':
     adb.chmod(0o755)
     host.path_run = {'board_a': 'B1', 'board_b': 'B2', 'adb_path': str(adb), 'adb_serials': {'B1': 'board-one'}}
     return host, http, log
+
+
+@pytest.mark.parametrize('board', ['console'], indirect=True)
+def test_direct_console_rejects_serial_run_but_accepts_adb(board, adb_board, tmp_path):
+    host, http, serial_run = board
+    denied = http.post(ROUTE, json=serial_run, headers={'Idempotency-Key': 'direct-serial'})
+    assert denied.status_code == 409 and denied.json()['code'] == 'SERIAL_SHARING_REQUIRED'
+    assert host.connector.get_active_run() is None
+    root = tmp_path / 'adb-suite'
+    (root / 'linux').mkdir(parents=True)
+    (root / 'linux' / 'case.sh').write_text("echo 'Test Result: PASS'")
+    direct = DirectConnectorClient(client=http, runtime_dir=tmp_path / 'adb-client')
+    run = direct.start_run(tc_root=root)
+    host.connector._execute_run(run['run_id'])
+    assert direct.get_run(run['run_id'])['outcome'] == 'PASSED'
 
 
 def test_path_request_host_plans_and_runs_python_and_shell(adb_board, tmp_path, monkeypatch):

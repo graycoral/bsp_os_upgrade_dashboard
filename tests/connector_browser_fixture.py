@@ -81,7 +81,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='connector-web-fixture-') as directory:
         home=Path(directory)
         app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
-        ui=BrowserUI(PreviewActions(MockConnector(home)),origin)
+        ui=BrowserUI(PreviewActions(MockConnector(home, serial_transport='proxy')),origin)
         fixture = MonitorFixture()
         @app.middleware('http')
         async def guard(request,call_next):
@@ -91,7 +91,7 @@ def main():
                 if request.url.path == '/fixture-monitor':
                     return fixture.act(await request.json(), origin)
                 if request.headers.get('x-test-reset')=='true':
-                    ui.actions.adapter=MockConnector(home)
+                    ui.actions.adapter=MockConnector(home, serial_transport='proxy')
                 return JSONResponse(ui.ticket())
             if request.url.path.startswith(('/plugin-task/', '/api/v1/plugin-task/')):
                 return await call_next(request)

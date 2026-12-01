@@ -94,11 +94,13 @@ Windows 사용자 진입은 루트 `board-connector.cmd`로 통일한다. thin C
 
 ## 포트 멀티플렉서 · RQ-66 / D-70
 
-관리 GUI/시작 경로는 `serial_transport=proxy`를 사용한다. 기존 native 또는 필드 누락 프로파일도 실행·예약·UNKNOWN이 없고 setup-launch/runner 잠금을 확보했을 때 백업 후 자동 전환한다. 설정 저장과 공통 desired 적용도 같은 종료 확인을 거친다. 숨겨진 RX·비활성 보드 설정은 보존한다. Host의 runner.lock 확보 후 Multiplexers가 물리 COM을 한 번 열고, 보드별 loopback RPC/Raw TCP 포트를 OS에 배정받는다. 최초 COM 열기가 운영체제 오류로 실패하면 해당 보드가 1초 간격으로 다시 시도한다. 외부 프로그램이 포트를 반환하면 같은 Host에서 콘솔 구독과 보드 상태가 갱신된다. GUI는 IPC로 상태·제어를 요청하며 포트를 직접 열지 않는다. GUI 종료 후 Host/SSH/로그 수명은 유지한다. ADB USB 서버 프록시는 이 UART 변경과 별개이며 이번 구현에 포함하지 않는다.
+관리 커넥터의 새 프로필과 방식 미지정 프로필은 `serial_transport=console`이 기본이다. Windows Host가 보드에 설정된 COM과 통신 속도로 직접 열고 보드 콘솔로 수신한다. 이 모드는 보드용 RPC/Raw 리스너를 생성하지 않는다. COM 점유 또는 분리로 수신할 수 없으면 재시도하며, 같은 COM이 돌아오면 새 관찰 세대에서 수신한다. 이전 단절은 오류 이력에 남는다. 시리얼 TC·퓨징·PuTTY에는 가상 포트 공유를 선택한다. ADB 단독 TC는 직접 연결에서도 실행할 수 있다.
+
+가상 포트 공유는 `serial_transport=proxy`다. 저장된 proxy는 유지하고 명시적으로 native가 기록된 레거시 프로필은 관리 설정의 기존 마이그레이션에서 proxy로 전환한다. 전환은 실행·예약·UNKNOWN이 없고 setup-launch/runner 잠금을 확보했을 때 수행한다. 설정 저장과 공통 desired 적용도 같은 종료 확인을 거친다. 숨겨진 RX·비활성 보드 설정은 보존한다. Host의 runner.lock 확보 후 Multiplexers가 물리 COM을 한 번 열고, 보드별 loopback RPC/Raw TCP 포트를 OS에 배정받는다. 최초 COM 열기가 운영체제 오류로 실패하면 해당 보드가 1초 간격으로 다시 시도한다. 외부 프로그램이 포트를 반환하면 같은 Host에서 콘솔 구독과 보드 상태가 갱신된다. GUI는 IPC로 상태·제어를 요청하며 포트를 직접 열지 않는다. GUI 종료 후 Host/SSH/로그 수명은 유지한다. ADB USB 서버 프록시는 이 UART 변경과 별개이며 이번 구현에 포함하지 않는다.
 
 TC는 기존 `import serial`·`from serial import Serial` 및 COM 인자를 유지한다. Host는 런타임의 코드 해시별 디렉터리에 bootstrap과 어댑터를 준비하고, TC용 Python에서 소스 실행 전에 pySerial 호출을 프로세스 내부 프록시로 연결한다. 원본 TC·저장된 argv는 보존한다. 프록시 설치 후 기존 패키지 경로·.pth·시작 hook을 불러오며 venv 설정을 유지한다. 초기화·해시 확인 실패는 TC 실행 전에 종료한다. 사용자가 토큰·포트·주소를 입력하지 않는다. 실행 lease는 서비스 연결 토큰과 달리 한 작업의 제어권/오래된 연결 거부용이며 설정·argv·DB·로그에 저장하지 않는다. 어댑터는 pySerial SerialBase를 사용하고 물리 COM fallback은 없다. 독립 Python subprocess·네이티브 COM 프로그램·OS 핸들·inter_byte_timeout·RS485는 자동 변환 범위 밖이다. 지원하지 않는 통신 옵션은 명시 오류로 반환한다.
 
-물리 입력은 독립적인 유한 버퍼로 복제한다. 관찰 버퍼 넘침은 해당 구독의 gap이고, TC 버퍼 넘침·포트 분리는 실행 오류다. reset_input_buffer는 물리 입력의 현재 경계까지 관찰자에 전달한 뒤 해당 TC 구독만 비운다. RTS/DTR은 관찰자 접속으로 바꾸지 않으며 제어권 소유자의 명시 요청만 전달한다. 쓰기/flush 대기는 최대 2초로 제한한다. 통신 단절 후 자동 명령 재전송이나 포트 재개방은 하지 않는다.
+물리 입력은 독립적인 유한 버퍼로 복제한다. 관찰 버퍼 넘침은 해당 구독의 gap이고, TC 버퍼 넘침·포트 분리는 실행 오류다. reset_input_buffer는 물리 입력의 현재 경계까지 관찰자에 전달한 뒤 해당 TC 구독만 비운다. RTS/DTR은 관찰자 접속으로 바꾸지 않으며 제어권 소유자의 명시 요청만 전달한다. 쓰기/flush 대기는 최대 2초로 제한한다. 공유 모드에서 이미 연 포트가 단절되면 실행 오류를 유지한다. 직접 콘솔의 수신 재개는 TC 재실행이나 명령 재전송을 수반하지 않는다.
 
 기존 Host 실행/배치 배타에 수동 제어 게이트를 추가한다. 보드별 Raw TCP 연결은 하나이며 기본 읽기 전용이다. 수동 제어 부여 시 기존 읽기 연결을 닫고 새 연결만 송신하도록 해 이전 입력 재전송을 막는다. TC/예약/UNKNOWN 중 수동 제어는 거부하며 수동 소유 보드의 verify/실행/배치 예약을 거부한다. 프록시가 닫혀도 UNKNOWN 기록을 삭제하거나 완료로 바꾸지 않는다.
 

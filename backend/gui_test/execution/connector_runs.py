@@ -989,11 +989,13 @@ class ConnectorEngine:
         flash_setup = self.host.flash_setup(False)
         fastboot_path = flash_setup.get('fastboot', {}).get('path')
         enabled_profiles = [name for name, info in self.host.flash_profile_revisions.items() if info.get('enabled')]
-        flash_ok = bool(fastboot_path and enabled_profiles)
+        serial_control = self.host.serial_transport != 'console'
+        flash_ok = bool(serial_control and fastboot_path and enabled_profiles)
         source_ok = self.host.root is not None
         return {
             'transport_ready': True,
             'execution_ready': bool(com_ok and python_ok),
+            'serial_transport': self.host.serial_transport,
             'com_port': {
                 'ready': com_ok,
                 'configured': len(configured),
@@ -1251,6 +1253,8 @@ class ConnectorEngine:
             'python', 'putty_path', 'serial_transport', 'serial_settings', 'boards',
             'board_names', 'connector_inactive_boards', 'timeouts', 'storage_policy',
         }
+        if 'serial_transport' in patch and patch['serial_transport'] not in ('console', 'proxy', 'native'):
+            raise make_error('Invalid serial transport', 'INVALID_SETTINGS', 422)
         unknown = set(patch) - allowed_keys
         if unknown:
             raise make_error(f'Unsupported control settings keys: {sorted(unknown)}', 'INVALID_SETTINGS', 422)
@@ -1323,6 +1327,11 @@ class ConnectorEngine:
                     raise make_error('Invalid boards list', 'INVALID_SETTINGS', 422)
                 validated_boards = [Connection.model_validate({'a': b}).a.model_dump() for b in patch['boards']]
                 new_config['boards'] = validated_boards
+            if 'console' in (self.host.serial_transport, new_config.get('serial_transport')):
+                mode_changed = new_config.get('serial_transport') != self.host.serial_transport
+                mapping_changed = validated_boards is not None and validated_boards != self.host.configured_boards
+                if mode_changed or mapping_changed or new_config.get('serial_settings', {}) != self.host.serial_settings:
+                    raise make_error('연결 종료 후 커넥터 환경설정에서 시리얼 연결 방식을 변경하세요.', 'CONNECTOR_BUSY', 409)
             if 'board_names' in patch and not isinstance(patch['board_names'], dict):
                 raise make_error('Invalid board_names mapping', 'INVALID_SETTINGS', 422)
 
@@ -1660,9 +1669,12 @@ class ConnectorEngine:
             sh.require_snapshot(c, access, 'installer', req.installer.installer_snapshot_id)
 
     def _validate_run_inputs(self, req: ConnectorRunRequest) -> tuple[list[dict], dict]:
+        uses_windows_tc = any(step.path.endswith('.py') and step.adb_serial is None for step in req.tests)
+        if req.execution_mode == 'flash_and_test' or uses_windows_tc:
+            self.host.require_serial_control()
         template = validate_command_template(req.command_snapshot.template.model_dump())
         validate_windows_command(template)
-        if self.host.python is None and any(step.path.endswith('.py') and step.adb_serial is None for step in req.tests):
+        if self.host.python is None and uses_windows_tc:
             raise make_error(
                 'External TC Python is not configured on Windows Connector',
                 'HARDWARE_NOT_READY',

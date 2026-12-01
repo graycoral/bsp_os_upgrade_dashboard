@@ -294,7 +294,7 @@ def test_gui_updates_existing_rows_filters_board_and_preserves_selection(tmp_pat
     from backend.gui_test.connector.gui import ConnectorWindow
     from backend.gui_test.connector.preview import MockConnector
     app=QApplication.instance() or QApplication([])
-    adapter=MockConnector(tmp_path);adapter.connect();window=ConnectorWindow(adapter);window.timer.stop()
+    adapter=MockConnector(tmp_path, serial_transport='proxy');adapter.connect();window=ConnectorWindow(adapter);window.timer.stop()
     QThreadPool.globalInstance().waitForDone(5000);app.processEvents()
     try:
         window.render(adapter.status());first=window.board_list.item(0)
@@ -327,7 +327,7 @@ def test_control_overflow_blocks_success_without_waiting_for_tc_read(mux,monkeyp
 def test_proxy_settings_preserve_legacy_and_validate_before_write(tmp_path):
     from backend.gui_test.connector.settings import Settings
     settings=Settings(tmp_path)
-    assert settings.read()['serial_transport']=='proxy'
+    assert settings.read()['serial_transport']=='console'
     settings.path.write_text(json.dumps({'boards':[BOARD],'_setup':{'server':'linux','account':'tester'},'console_observers':{'board-a':{'port':'COM17'}}}))
     assert settings.read().get('serial_transport','native')=='native'
     saved=settings.save({'serial_transport':'proxy','serial_settings':{'board-a':{'baudrate':115200}}})

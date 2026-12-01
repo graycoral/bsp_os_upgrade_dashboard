@@ -101,7 +101,7 @@ class Host:
         self.batches = BatchReservations(self)
         from ..connector.multiplexer import Multiplexers
         mode = config.get('serial_transport', 'native')
-        if mode not in {'native', 'proxy'}: raise ValueError('Invalid serial transport')
+        if mode not in {'native', 'console', 'proxy'}: raise ValueError('Invalid serial transport')
         self.serial_transport = mode
         self.serial_settings = config.get('serial_settings', {})
         self.multiplexers = Multiplexers(self.configured_boards, config.get('serial_settings', {})) if mode == 'proxy' else None
@@ -135,6 +135,10 @@ class Host:
     def boards(self):
         ports = self.ports()
         return [b for b in self.configured_boards if b['com'] in ports]
+
+    def require_serial_control(self):
+        if self.serial_transport == 'console':
+            raise TestError('시리얼 제어를 사용하려면 연결 종료 후 가상 포트 공유를 선택하세요.', 'SERIAL_SHARING_REQUIRED', 409)
 
     def verify(self, connection):
         value = Connection.model_validate(connection)
@@ -173,7 +177,7 @@ class Host:
             console_row=next((r for r in self.console.projection()['boards'] if r['board_id']==identity),None)
             console_code=console_row.get('code') if console_row else 'OBSERVER_NOT_CONFIGURED'
             if state=='CONNECTED' and console_code in {'CONSOLE_GAP','CONSOLE_PANIC','OBSERVER_UNAVAILABLE'}: state='ERROR'
-            rows.append(dict(board,console_code=console_code,name=self.board_names.get(identity,identity),detected=board['com'] in ports,state=state,
+            rows.append(dict(board,serial_transport=self.serial_transport,console_code=console_code,name=self.board_names.get(identity,identity),detected=board['com'] in ports,state=state,
                              blocked_reason='HOST_BUSY' if (busy or reserved) and not active and not held and not conn_active else None))
         if self.multiplexers:
             for row in rows:
@@ -242,6 +246,7 @@ class Host:
                 if previous[0] != fingerprint:
                     raise TestError('Execution ID reused with different content', 'IDEMPOTENCY_CONFLICT')
                 return json.loads(previous[1])
+            self.require_serial_control()
             batch = self.batches.child(c, value)
             if batch:
                 self.flashing.check_batch(batch['id'])
@@ -540,6 +545,7 @@ def create_app(host, token=None):
                     set(body) == base | {'lease'} and not body['manual'] and isinstance(body['lease'], str) and 1 <= len(body['lease']) <= 256))):
             raise TestError('Invalid serial control request', status=422)
         with host.lock:
+            host.require_serial_control()
             if host.stopping or not host.multiplexers: raise TestError('Serial proxy is unavailable', 'SERIAL_UNAVAILABLE', 409)
             mux = host.multiplexers.ports.get(body['board_id'])
             if mux is None: raise TestError('Unknown board', 'BOARD_MISMATCH')
@@ -1078,6 +1084,8 @@ def main(argv=None):
     elif args.allow_port_fallback:
         parser.error('Port fallback requires a complete owned launch')
     config = json.loads(Path(args.config).read_text(encoding='utf-8-sig'))
+    if args.launch_id:
+        config.setdefault('serial_transport', 'console')
     config['_runtime_local_port'] = args.port
     host = Host(config, args.runtime, config_path=Path(args.config))
     if args.launch_id is None:

@@ -1,4 +1,4 @@
-"""RX-only console projection; TC/control COM is never opened by this module."""
+"""Receive-only board consoles for direct COM, shared UART and legacy isolated RX."""
 import re
 import sqlite3
 import json
@@ -15,7 +15,9 @@ class ConsoleHub:
     def __init__(self, host, configs, factory=ConsoleObserver):
         self.host, self.configs, self.factory = host, configs, factory
         self.multiplexers = getattr(host, 'multiplexers', None)
-        if self.multiplexers:
+        self.direct_console = getattr(host, 'serial_transport', None) == 'console'
+        self.next_open = {}
+        if self.multiplexers or self.direct_console:
             self.configs = {b['board_id']: dict({'panic_signatures':['Kernel panic'], 'boot_signatures':['U-Boot'], 'login_markers':['login :']}, **configs.get(b['board_id'], {})) for b in host.configured_boards}
         self.normal = {}
         self.stop = threading.Event(); self.thread = None
@@ -26,7 +28,7 @@ class ConsoleHub:
             c.execute('CREATE TABLE IF NOT EXISTS connector_console_errors(seq INTEGER PRIMARY KEY AUTOINCREMENT,event_id TEXT UNIQUE,data TEXT NOT NULL)')
         controls = {b['com'] for b in host.configured_boards}
         ports = []
-        for board_id, config in ({} if self.multiplexers else configs).items():
+        for board_id, config in ({} if self.multiplexers or self.direct_console else configs).items():
             port = config.get('port', '').upper()
             if (not re.fullmatch(r'COM[1-9][0-9]{0,3}', port) or port in controls or
                     config.get('rx_only_confirmed') is not True or config.get('control_lines_isolated') is not True):
@@ -71,6 +73,30 @@ class ConsoleHub:
                         error_cursor_reset=reset_errors, error_events=[dict(json.loads(data),source_seq=seq) for seq,data in events],error_cursor=events[-1][0] if events else error_after,
                         retained_from=retained,reset=reset,delivery_gap=not reset and after>0 and after<retained-1,
                         history_truncated=len(pending)>len(selected),more=bool(pending and cursor<pending[-1]['seq']))
+
+    def _start_observer(self, board):
+        from .multiplexer import open_board_port
+        board_id = board['board_id']
+        directory = self.host.runtime / 'console' / board_id
+        config = self.configs[board_id]
+        if self.direct_console:
+            source = open_board_port(board['com'], self.host.serial_settings.get(board_id, {}))
+            try:
+                observer = self.factory(directory, config, source=source)
+            except Exception:
+                source.close()
+                raise
+        elif self.multiplexers:
+            observer = self.multiplexers.observer(directory, board_id, config)
+        else:
+            observer = self.factory(directory, config)
+        try:
+            observer.connector_epoch = secrets.token_hex(16)
+            observer.start()
+            return observer
+        except Exception:
+            observer.close()
+            raise
 
     def refresh(self):
         with self.host.lock, sqlite3.connect(self.host.db) as c:
@@ -127,7 +153,8 @@ class ConsoleHub:
                             break
                 evidence = None
                 observer = None
-                origin = 'serial-multiplexer' if self.multiplexers else 'connector-rx'
+                reopen_console = False
+                origin = 'board-com' if self.direct_console else 'serial-multiplexer' if self.multiplexers else 'connector-rx'
                 if owner:
                     self.suspend([board_id])  # Batch FlashService is the only owner during reservations.
                     origin = 'batch-observer'
@@ -149,15 +176,16 @@ class ConsoleHub:
                         evidence = observer.evidence()
                 elif board_id in self.configs:
                     if board_id not in self.normal:
-                        observer = None
-                        try:
-                            observer = (self.multiplexers.observer(self.host.runtime / 'console' / board_id, board_id, self.configs[board_id])
-                                        if self.multiplexers else self.factory(self.host.runtime / 'console' / board_id, self.configs[board_id]))
-                            observer.connector_epoch=secrets.token_hex(16); observer.start(); self.normal[board_id] = observer
-                        except Exception:
-                            if observer is not None: observer.close()
-                            rows.append({'board_id': board_id, 'code': 'OBSERVER_UNAVAILABLE', 'state': 'ERROR', 'runner_id':self.host.identity, 'source':'connector-rx', 'run_ids':[], 'phase':'IDLE', 'evidence':None, 'text': '', 'source_byte_offset': 0}); continue
+                        if time.monotonic() >= self.next_open.get(board_id, 0):
+                            try:
+                                self.normal[board_id] = self._start_observer(board)
+                            except Exception:
+                                if self.direct_console:
+                                    self.next_open[board_id] = time.monotonic() + 1
+                        if board_id not in self.normal:
+                            rows.append({'board_id': board_id, 'code': 'OBSERVER_UNAVAILABLE', 'state': 'ERROR', 'runner_id':self.host.identity, 'source':origin, 'run_ids':[], 'phase':'IDLE', 'evidence':None, 'text': '', 'source_byte_offset': 0}); continue
                     observer = self.normal[board_id]
+                    reopen_console = self.direct_console and not observer.reader.is_alive()
                     evidence = observer.evidence()
                 observer_epoch=None
                 if evidence is not None:
@@ -180,6 +208,10 @@ class ConsoleHub:
                              'code': code, 'state': 'READY' if code == 'CONSOLE_READY' else 'ERROR',
                              'text': console_text, 'observer_epoch':observer_epoch, 'source_byte_offset': evidence.get('end_offset', 0) if evidence else 0,
                              'evidence': evidence})
+                if reopen_console:
+                    # Publish the failed generation's evidence before opening a new one.
+                    self.suspend([board_id])
+                    self.next_open[board_id] = time.monotonic() + 1
             result = {'runner_id': self.host.identity, 'boards': rows,
                     'errors': [{k: row[k] for k in ('board_id', 'runner_id', 'run_ids', 'phase', 'code', 'evidence','observer_epoch') if k in row}
                                for row in rows if row['state'] == 'ERROR']}

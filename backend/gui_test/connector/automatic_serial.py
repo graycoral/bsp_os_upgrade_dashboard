@@ -8,9 +8,9 @@ from ..core.models import TestError
 
 
 def automatic_transport(value):
-    if value not in {'native', 'proxy'}:
+    if value not in ('console', 'native', 'proxy'):
         raise TestError('Invalid serial transport', 'CONNECTOR_CONFIG')
-    return 'proxy'
+    return 'proxy' if value == 'native' else value
 
 
 def prepare_locked(home):
@@ -23,7 +23,7 @@ def prepare_locked(home):
     from .settings import Settings
     home = Path(home)
     profile = Settings(home).read()
-    mode = automatic_transport(profile.get('serial_transport', 'native'))
+    mode = automatic_transport(profile.get('serial_transport', 'console'))
     if profile.get('serial_transport') == mode:
         return
     with idle_records(home):
@@ -43,7 +43,8 @@ def idle_records(home):
         connection.execute('BEGIN IMMEDIATE')
         jobs = [json.loads(row[0]) for row in connection.execute('SELECT data FROM jobs')]
         batches = [json.loads(row[0]) for row in connection.execute('SELECT data FROM batches')]
-        if any(job.get('state') in {'RUNNING', 'UNKNOWN'} for job in jobs) or any(
+        from .bootstrap import _active_connector_runs
+        if _active_connector_runs(connection) or any(job.get('state') in {'RUNNING', 'UNKNOWN'} for job in jobs) or any(
                 batch.get('state') != 'RELEASED' for batch in batches):
             raise TestError('진행·예약·종료 불명 작업을 확인한 뒤 다시 연결하세요.', 'CONNECTOR_BUSY', 409)
         yield

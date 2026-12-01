@@ -45,7 +45,7 @@ def test_legacy_migration_preserves_profile(tmp_path, mode, existing):
     if existing:
         records(tmp_path, jobs=['PASS', 'FAIL'], batches=['RELEASED'])
     prepare(tmp_path)
-    assert Settings(tmp_path).read() == before | {'serial_transport': 'proxy'}
+    assert Settings(tmp_path).read() == before | {'serial_transport': 'console' if mode is None else 'proxy'}
     assert list(tmp_path.glob('windows-runner.json.*.bak'))
     first = (tmp_path / 'windows-runner.json').read_bytes()
     prepare(tmp_path)

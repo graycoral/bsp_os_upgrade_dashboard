@@ -92,7 +92,7 @@ def _make_flash_config(tmp_path: Path, *, enabled: bool = True):
     return {'profiles': {'default': profile}}
 
 
-def _setup_host(tmp_path: Path, *, with_flash: bool = False):
+def _setup_host(tmp_path: Path, *, with_flash: bool = False, serial_transport='native'):
     home = tmp_path / 'winhome'
     runtime = home / 'runtime'
     runtime.mkdir(parents=True, exist_ok=True)
@@ -102,7 +102,7 @@ def _setup_host(tmp_path: Path, *, with_flash: bool = False):
             {'host': 'WINPC', 'board_id': 'B1', 'com': 'COM3'},
             {'host': 'WINPC', 'board_id': 'B2', 'com': 'COM4'},
         ],
-        'serial_transport': 'native',
+        'serial_transport': serial_transport,
         'flashing': _make_flash_config(tmp_path) if with_flash else {'profiles': {}},
     }
     cfg_path = home / 'windows-runner.json'

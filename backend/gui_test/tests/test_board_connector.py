@@ -202,7 +202,7 @@ def test_settings_atomic_preserve_legacy_unknown_and_reject_duplicate_com(tmp_pa
     saved=settings.save({'boards':[BOARD], 'console_observers':{'board-a':RX}})
     assert saved['source_root']=='legacy/path' and saved['custom']=={'keep':True} and saved['_setup']['extra']=='kept'
     before=settings.path.read_bytes()
-    assert saved['serial_transport'] == 'proxy'
+    assert saved['serial_transport'] == 'console'
     # Inactive RX fields no longer determine ownership; actual COMs still must be unique.
     with pytest.raises(TestError): settings.save({'boards':[BOARD, dict(BOARD, board_id='board-b')]})
     assert settings.path.read_bytes()==before and list(tmp_path.glob('*.bak'))
@@ -517,7 +517,7 @@ def test_qt_legacy_native_save_uses_automatic_sharing_and_preserves_hidden_data(
     window = ConnectorWindow(adapter); window.timer.stop()
     try:
         assert window.serial_status.text() == '다음 연결 시 자동 적용'
-        assert not hasattr(window, 'transport') and 'rx' not in window.board_rows[0]
+        assert window.transport.currentData() == 'proxy' and 'rx' not in window.board_rows[0]
         assert not any('RX' in label.text() for label in window.findChildren(QLabel))
         com = window.board_rows[0]['com']; com.addItem('COM9', 'COM9'); com.setCurrentIndex(com.findData('COM9'))
         window.refresh_ports(); window.save_settings()
@@ -528,6 +528,14 @@ def test_qt_legacy_native_save_uses_automatic_sharing_and_preserves_hidden_data(
         assert window.serial_status.text() == '다음 연결 시 자동 적용'
         adapter.connect(); window.render(adapter.status())
         assert window.serial_status.text() == '자동 COM 공유 적용됨'
+        adapter.disconnect()
+        window.transport.setCurrentIndex(window.transport.findData('console'))
+        window.save_settings()
+        window.load_settings(adapter.settings())
+        assert window.transport.currentData() == adapter.profile['serial_transport'] == 'console'
+        adapter.connect(); window.render(adapter.status())
+        assert window.serial_status.text() == '보드 콘솔 직접 연결 적용됨'
+        assert not window.putty_button.isEnabled()
     finally:
         window.close(); window.deleteLater(); app.processEvents()
 

@@ -6,10 +6,10 @@ from .logs import redact
 
 class MockConnector:
     preview = True
-    def __init__(self, home):
+    def __init__(self, home, *, serial_transport='console'):
         self.home = Path(home); self.scenario = '연결'; self.connected = False; self.manual_board = None
         self.profile = {'_setup': {'server': 'company.example', 'account': 'tester', 'ssh_port': 22},
-                        'python': 'C:/TC/Python/python.exe', 'serial_transport':'proxy',
+                        'python': 'C:/TC/Python/python.exe', 'serial_transport':serial_transport,
                         'boards': [{'board_id': 'board-a', 'host': 'TEST-PC', 'com': 'COM7'}, {'board_id': 'board-b', 'host': 'TEST-PC', 'com': 'COM8'}],
                         'console_observers': {'board-b': {'port': 'COM18', 'rx_only_confirmed': True, 'control_lines_isolated': True}, 'board-a': {'port': 'COM17', 'rx_only_confirmed': True, 'control_lines_isolated': True}}}
     def shared_settings(self):
@@ -86,7 +86,7 @@ class MockConnector:
                 'readiness': {'transport_ready': self.connected, 'execution_ready': self.connected, 'com_port': {'ready': True}, 'tc_python': {'ready': True}},
                 'peer_warnings': [],
                 'active_run': {'run_id': 'preview-run', 'state': 'RUNNING' if self.scenario == '시험 중' else 'COMPLETED', 'current_step_index': 1, 'total_steps': 5, 'analysis_latched': False} if self.connected else None,
-                'boards': [dict(board, name=self.profile.get('board_names',{}).get(board['board_id'],board['board_id']), state=(code if board['board_id']=='board-a' else 'CONNECTED' if self.scenario not in {'미연결','확인 필요'} else 'UNKNOWN') if self.connected else 'DISCONNECTED', detected=self.scenario != '미연결', serial_proxy={'state':'READY' if self.connected else 'WAITING','owner':'manual' if self.manual_board==board['board_id'] else 'execution' if self.scenario=='시험 중' and board['board_id']=='board-a' else None,'putty_port':None,'putty_connected':False}) for board in self.profile['boards']],
+                'boards': [dict(board, name=self.profile.get('board_names',{}).get(board['board_id'],board['board_id']), state=(code if board['board_id']=='board-a' else 'CONNECTED' if self.scenario not in {'미연결','확인 필요'} else 'UNKNOWN') if self.connected else 'DISCONNECTED', detected=self.scenario != '미연결', serial_transport=self.profile.get('serial_transport'), **({'serial_proxy':{'state':'READY' if self.connected else 'WAITING','owner':'manual' if self.manual_board==board['board_id'] else 'execution' if self.scenario=='시험 중' and board['board_id']=='board-a' else None,'putty_port':None,'putty_connected':False}} if self.profile.get('serial_transport')=='proxy' else {})) for board in self.profile['boards']],
                 'console': {'epoch': 'preview-epoch', 'cursor': 1, 'boards': [{'board_id': 'board-a', 'text': text, 'code': 'CONSOLE_PANIC' if self.scenario == '오류' else 'CONSOLE_READY', 'phase': 'TC', 'run_ids': ['preview-run']}], 'errors': [error] if self.scenario == '오류' else []},
                 'executions': [{'id': 'preview-attempt', 'state': 'RUNNING' if self.scenario == '시험 중' else 'DONE', 'stdout': 'TC process stdout · separate from board console\n', 'stderr': ''}]}
 

@@ -159,7 +159,7 @@ def merge_flash_patch(existing, patch, boards, runtime, *, serial_transport='nat
         if not value['enabled']:
             continue
         host = SimpleNamespace(runtime=Path(runtime).resolve(), configured_boards=configured,
-                               multiplexers=object() if serial_transport=='proxy' else None,
+                               multiplexers=object() if serial_transport in ('console', 'proxy') else None,
                                console=SimpleNamespace(configs=console_observers or {}))
         checker = FlashService(host, {'profiles': {name: value}})
         for board_id in value['boards']:

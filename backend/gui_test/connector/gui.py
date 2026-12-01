@@ -107,7 +107,11 @@ class ConnectorWindow(QMainWindow):
         self.python_path = QLineEdit(); form.addRow('TC Python', self.path_row(self.python_path, 'TC Python 선택'))
         self.ssh_key = QLineEdit(); self.putty_path = QLineEdit(); advanced=QWidget(); af=QFormLayout(advanced); af.setContentsMargins(0,0,0,0); af.addRow('SSH 포트',self.ssh_port); af.addRow('SSH 키 (선택)',self.path_row(self.ssh_key,'SSH 개인 키 선택')); af.addRow('PuTTY (자동 검색)',self.path_row(self.putty_path,'putty.exe 선택')); advanced.hide(); toggle=QPushButton('고급 연결 설정'); toggle.setCheckable(True); toggle.toggled.connect(advanced.setVisible); form.addRow('',toggle); form.addRow(advanced)
         self.board_count = QSpinBox(); self.board_count.setRange(1,32); self.board_count.setValue(1)
-        self.serial_status = QLabel('자동 COM 공유'); form.addRow('통신 방식', self.serial_status)
+        self.transport = QComboBox()
+        self.transport.addItem('보드 콘솔 직접 연결', 'console')
+        self.transport.addItem('가상 포트 공유 (TC·PuTTY)', 'proxy')
+        form.addRow('시리얼 연결 방식', self.transport)
+        self.serial_status = QLabel(); form.addRow('', self.serial_status)
         form.addRow('연결할 보드 수', self.board_count)
         self.board_editor = QTabWidget(); self.board_editor.setUsesScrollButtons(True)
         form.addRow(self.board_editor)
@@ -115,7 +119,7 @@ class ConnectorWindow(QMainWindow):
         self.refresh_button = QPushButton('COM 새로고침'); form.addRow('', self.refresh_button)
         self.board_count.valueChanged.connect(self.resize_boards)
         self.resize_boards(1)
-        note = QLabel('실제 보드 COM과 통신 속도를 선택하세요. 커넥터가 TC·콘솔·PuTTY 연결을 자동으로 공유합니다.\nTC 폴더는 공통 서버에서 한 번 선택합니다.\nSSH는 사전 인증된 키/agent를 사용합니다. 암호·host key 확인은 OpenSSH 콘솔에서 먼저 완료하세요.'); note.setWordWrap(True); note.setStyleSheet('color:#68788b;'); form.addRow(note)
+        note = QLabel('실제 보드 COM과 통신 속도를 선택하세요. PuTTY와 시리얼 TC는 가상 포트 공유에서 사용할 수 있습니다.\nTC 폴더는 공통 서버에서 한 번 선택합니다.\nSSH는 사전 인증된 키/agent를 사용합니다. 암호·host key 확인은 OpenSSH 콘솔에서 먼저 완료하세요.'); note.setWordWrap(True); note.setStyleSheet('color:#68788b;'); form.addRow(note)
         from .shared_settings_ui import SharedSettingsPanel, StorageSettingsPanel
         self.shared_panel = SharedSettingsPanel(self); form.addRow(self.shared_panel)
         self.storage_panel = StorageSettingsPanel(self); form.addRow(self.storage_panel)
@@ -264,7 +268,8 @@ class ConnectorWindow(QMainWindow):
         colors = {'CONNECTED':'#258557', 'RUNNING':'#ac7813', 'ERROR':'#c44242', 'UNKNOWN':'#ac7813', 'RESERVED':'#ac7813', 'DISCONNECTED':'#929ba5'}
         texts = {'CONNECTED':'연결', 'RUNNING':'시험 중', 'ERROR':'오류', 'UNKNOWN':'확인 필요', 'RESERVED':'예약', 'DISCONNECTED':'미연결'}
         boards=value.get('boards', [])
-        self.serial_status.setText('자동 COM 공유 적용됨' if value.get('state')=='CONNECTED' and value.get('fresh') is True and boards and all(b.get('serial_proxy') and not b.get('stale') for b in boards) else '다음 연결 시 자동 적용')
+        direct = bool(boards and value.get('fresh') is True and all(b.get('serial_transport') == 'console' and not b.get('stale') for b in boards))
+        self.serial_status.setText('보드 콘솔 직접 연결 적용됨' if direct else '자동 COM 공유 적용됨' if value.get('state')=='CONNECTED' and value.get('fresh') is True and boards and all(b.get('serial_proxy') and not b.get('stale') for b in boards) else '다음 연결 시 자동 적용')
         self.board_summary.setText(f"등록 {len(boards)}대 · 감지 {sum(bool(b.get('detected')) for b in boards)}대 · 시험 중 {sum(b.get('state')=='RUNNING' for b in boards)}대")
         ids = {b['board_id'] for b in boards}
         for identity in list(self.board_items):
@@ -313,6 +318,9 @@ class ConnectorWindow(QMainWindow):
         self.com=self.board_rows[0]['com']
 
     def load_settings(self, profile):
+        if not self.profile and profile.get('serial_transport', 'console') == 'console':
+            self.log_toggle.setChecked(True)
+        self.transport.setCurrentIndex(1 if profile.get('serial_transport') in ('proxy', 'native') else 0)
         self.profile = copy.deepcopy(profile); state = profile.get('_setup', {}); self.server.setText(state.get('server','')); self.account.setText(state.get('account','')); self.ssh_port.setValue(state.get('ssh_port',22)); self.dashboard_port.setValue(state.get('remote_dashboard_port',8766)); self.ssh_key.setText(state.get('ssh_key','')); self.python_path.setText(profile.get('python','')); self.putty_path.setText(profile.get('putty_path','')); self.serial_status.setText('다음 연결 시 자동 적용')
         # Replace the draft only; discard/reduce never deletes execution history.
         for row in self.board_rows: self.board_editor.removeTab(self.board_editor.indexOf(row['widget'])); row['widget'].deleteLater()
@@ -337,7 +345,7 @@ class ConnectorWindow(QMainWindow):
         names={data['board']['board_id']:data['name'] for data in self.board_drafts[:count]}
         setup = dict(self.profile.get('_setup', {}), server=self.server.text().strip(), account=self.account.text().strip(), ssh_port=self.ssh_port.value(), remote_dashboard_port=self.dashboard_port.value(), ssh_key=self.ssh_key.text().strip())
         inactive=copy.deepcopy(self.board_drafts[count:])
-        patch={'_setup':setup,'python':self.python_path.text().strip(),'boards':boards,'console_observers':observers,'board_names':names,'connector_inactive_boards':inactive,'serial_transport':'proxy','putty_path':self.putty_path.text().strip(), 'serial_settings':{d['board']['board_id']:dict(self.profile.get('serial_settings',{}).get(d['board']['board_id'],{}),baudrate=d.get('baudrate',115200)) for d in self.board_drafts[:count]}}
+        patch={'_setup':setup,'python':self.python_path.text().strip(),'boards':boards,'console_observers':observers,'board_names':names,'connector_inactive_boards':inactive,'serial_transport':self.transport.currentData(),'putty_path':self.putty_path.text().strip(), 'serial_settings':{d['board']['board_id']:dict(self.profile.get('serial_settings',{}).get(d['board']['board_id'],{}),baudrate=d.get('baudrate',115200)) for d in self.board_drafts[:count]}}
         self.operation(lambda: self.adapter.save(patch), self.saved)
 
     def saved(self,value): self.profile=value; self.connection_lines.append('INFO 설정 저장 완료'); self.error.setText('설정을 저장했습니다.'); self.render_logs()
