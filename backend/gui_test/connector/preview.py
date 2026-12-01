@@ -1,7 +1,7 @@
 """Offline same-view adapter. No production profile or hardware imports."""
 import copy
 from pathlib import Path
-from .logs import redact
+from .logs import CONNECTOR_LOG_MAX_BYTES, CONNECTOR_LOG_MAX_LINES, read_connector_log, redact
 
 
 class MockConnector:
@@ -51,6 +51,36 @@ class MockConnector:
         self.manual_board = board_id if enabled else None
         return {'owner':'manual' if enabled else None}
     def putty(self, board_id): return {'opened':False, 'preview':True}
+    def connector_log(self):
+        file_log = read_connector_log(self.home)
+        if file_log['exists']:
+            return file_log
+        lines = [
+            '2026-12-01 09:00:00,000 INFO CONNECTOR_MANAGER_READY preview=true',
+        ]
+        if self.scenario == '오류':
+            lines.extend([
+                '2026-12-01 09:00:03,000 ERROR STATUS_UNAVAILABLE count=1 at=2026-12-01 09:00:03 Windows Host GET /v1/inventory: WinError 10054 (Connection reset by peer)',
+                '2026-12-01 09:00:06,000 ERROR STATUS_UNAVAILABLE count=2 first=2026-12-01 09:00:03 at=2026-12-01 09:00:06 Windows Host GET /v1/inventory: WinError 10054 (Connection reset by peer)',
+            ])
+        elif self.connected:
+            lines.extend([
+                '2026-12-01 09:00:03,000 ERROR STATUS_UNAVAILABLE count=1 at=2026-12-01 09:00:03 Windows Host GET /v1/inventory: WinError 10054 (Connection reset by peer)',
+                '2026-12-01 09:00:06,000 INFO STATUS_RECOVERED count=1 first=2026-12-01 09:00:03 at=2026-12-01 09:00:06 state=CONNECTED',
+            ])
+        text = redact('\n'.join(lines))
+        return {
+            'path': 'logs/connector.log',
+            'exists': True,
+            'text': text,
+            'truncated': False,
+            'total_bytes': len(text.encode('utf-8')),
+            'returned_bytes': len(text.encode('utf-8')),
+            'line_count': len(lines),
+            'max_bytes': CONNECTOR_LOG_MAX_BYTES,
+            'max_lines': CONNECTOR_LOG_MAX_LINES,
+            'updated_at': None,
+        }
     def test_status(self):
         from .test_status import LABELS
         states = ['PASS', 'FAIL', 'RUNNING' if self.scenario == '시험 중' else 'PENDING', 'PENDING', 'NOT_SELECTED']

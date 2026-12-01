@@ -1,5 +1,9 @@
 # 현재 상태
 
+## 2026-12-01 · 보드 커넥터 UI 실시간 `logs/connector.log` 조회
+
+RQ-63/77 · T-329 · REG-0159. 웹·Qt 보드 커넥터 UI에 `커넥터 로그` 탭을 추가해 Host 장애 중에도 Manager가 로컬 `logs/connector.log`를 직접 읽어 실시간 표시한다. Host 3초 상태 조회 연속 실패(`STATUS_UNAVAILABLE count=N`)와 `fresh=True` 회복(`STATUS_RECOVERED count=N`)을 파일과 일치시키며, `fstat` 기반 64 KiB/1,000줄 줄 경계 처리·마스킹·가시 탭 전용 비차단 폴링·COM 및 신호 동작 보존을 로컬 Python·Qt·Chromium 회귀로 검증했다. [재현 및 시험](../testing/runs/20261201-connector-log-viewer.md)
+
 ## 2026-12-01 · 보드 콘솔 직접 연결과 선택형 포트 공유
 
 RQ-63/66 · T-328 · REG-0158. 새 프로필은 커넥터가 COM을 직접 열어 보드 콘솔을 표시한다. 같은 장치 경로의 제거·복귀 후 콘솔 재수신, 기존 공유 프로필 보존, 웹·Qt 방식 변경과 ADB 단독 실행을 로컬에서 검증했다. [재현 및 시험](../testing/runs/20261201-console-mode.md)

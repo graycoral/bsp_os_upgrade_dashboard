@@ -77,6 +77,13 @@ class ManagerActions:
             raise TestError('유효한 작업을 선택하세요.', 'MONITOR_SELECT_TASK', 422)
         return self.manager.open_task_monitor(body['task_id'])
 
+    def connector_log(self):
+        reader = getattr(self.manager, 'connector_log', None)
+        if callable(reader):
+            return reader()
+        from .logs import read_connector_log
+        return read_connector_log(self.home)
+
     def settings(self):
         with self.manager.control_lock:
             value = self.manager.settings.read()
@@ -323,6 +330,9 @@ class PreviewActions:
 
     def open_task_monitor(self, body):
         raise TestError('미리보기에서는 작업 Monitor를 열 수 없습니다.', 'PREVIEW_ONLY', 409)
+
+    def connector_log(self):
+        return self.adapter.connector_log()
 
     def pick(self, body):
         raise TestError('미리보기에서는 파일 선택창을 열 수 없습니다. 전체 경로를 직접 입력하세요.',

@@ -29,7 +29,7 @@ from ..execution.launch import (
     write_host_active,
 )
 from .settings import Settings
-from .logs import logger, redact
+from .logs import logger, read_connector_log, redact
 from . import monitor_tasks
 from .peer_reports import connection_peers, plugin_receipt, reported_settings
 from .ssh_tunnel import SshTunnelSupervisor, preflight_ssh
@@ -183,6 +183,8 @@ class Manager:
         self.ssh_supervisor = None
         self._last_preflight = None
         self._last_verify_result = None
+        self._status_failure_count = 0
+        self._status_failure_first_ts = None
         self.cached = {
             'state': 'DISCONNECTED',
             'local_state': 'STOPPED',
@@ -209,14 +211,7 @@ class Manager:
                 mono = time.monotonic()
                 if mono - last_probe >= 3.0:
                     last_probe = mono
-                    try:
-                        if self.auto_connect_requested:
-                            self._auto_connect()
-                        self.cached = self.probe()
-                    except Exception as exc:
-                        if str(exc) != self.cached.get('error'):
-                            self.log.error('STATUS_UNAVAILABLE %s', redact(str(exc)))
-                        self.cached = stale_display(self.cached, str(exc))
+                    self._poll_status_once()
                     try:
                         if legacy_dashboard_url(self.cached):
                             self.mirror.tick(self.cached)
@@ -226,6 +221,52 @@ class Manager:
 
         self.monitor = threading.Thread(target=monitor, name='connector-heartbeat', daemon=True)
         self.monitor.start()
+
+    def _poll_status_once(self):
+        try:
+            if self.auto_connect_requested:
+                self._auto_connect()
+            result = self.probe()
+        except Exception as exc:
+            reason = redact(str(exc))
+            failed_ts = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(now()))
+            if not getattr(self, '_status_failure_count', 0):
+                self._status_failure_first_ts = failed_ts
+            self._status_failure_count = getattr(self, '_status_failure_count', 0) + 1
+            first_ts = getattr(self, '_status_failure_first_ts', failed_ts) or failed_ts
+            if self._status_failure_count == 1:
+                self.log.error('STATUS_UNAVAILABLE count=1 at=%s %s', failed_ts, reason)
+            else:
+                self.log.error(
+                    'STATUS_UNAVAILABLE count=%d first=%s at=%s %s',
+                    self._status_failure_count,
+                    first_ts,
+                    failed_ts,
+                    reason,
+                )
+            self.cached = stale_display(self.cached, reason)
+        else:
+            prior_failures = getattr(self, '_status_failure_count', 0)
+            if prior_failures > 0:
+                if result.get('fresh') is True and not result.get('stale'):
+                    recovered_ts = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(now()))
+                    first_ts = getattr(self, '_status_failure_first_ts', recovered_ts) or recovered_ts
+                    self.log.info(
+                        'STATUS_RECOVERED count=%d first=%s at=%s state=%s',
+                        prior_failures,
+                        first_ts,
+                        recovered_ts,
+                        result.get('state', ''),
+                    )
+                    self._status_failure_count = 0
+                    self._status_failure_first_ts = None
+                elif result.get('state') in {'DISCONNECTED', 'STOPPED'}:
+                    self._status_failure_count = 0
+                    self._status_failure_first_ts = None
+            self.cached = result
+
+    def connector_log(self):
+        return read_connector_log(self.home)
 
     def close(self):
         self.shutdown.set()
@@ -1250,6 +1291,8 @@ def create_manager_app(manager, token, *, browser_origin=None):
     async def error(request, exc): return JSONResponse({'code': exc.code, 'message': exc.message}, status_code=exc.status)
     @app.get('/status')
     def status(): return manager.status()
+    @app.get('/connector-log')
+    def connector_log(): return actions.connector_log()
     @app.post('/open-task-monitor')
     def open_task_monitor(body: dict):
         return actions.open_task_monitor(body)
@@ -1341,6 +1384,13 @@ class Client:
                 raise TestError(redact(detail.get('message', response.text)), detail.get('code', 'CONNECTOR_REQUEST'), response.status_code)
             return response.json()
     def status(self): return self.request('/status')
+    def connector_log(self):
+        try:
+            return self.request('/connector-log')
+        except TestError as exc:
+            if exc.status == 404:
+                return read_connector_log(self.home)
+            raise
     def open_task_monitor(self, task_id=None): return self.request('/open-task-monitor', {'task_id': task_id})
     def settings(self): return self.request('/settings')
     def save(self, value): return self.request('/settings', value)

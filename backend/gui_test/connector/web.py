@@ -148,6 +148,9 @@ class BrowserUI:
         @app.get(self.prefix + '/api/status')
         def status(): return self.actions.status()
 
+        @app.get(self.prefix + '/api/connector-log')
+        def connector_log(): return self.actions.connector_log()
+
         @app.post(self.prefix + '/api/open-task-monitor')
         def open_task_monitor(body: dict):
             return self.actions.open_task_monitor(body)

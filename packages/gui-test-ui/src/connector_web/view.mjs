@@ -95,6 +95,7 @@ export function mountConnector(root, host) {
     row.onpointerenter=row.onfocus=()=>{delete row.dataset.dismissed;};
   }
   let snapshot = {}, selected = null, pending = false, saved = null, drafts = [], portChoices = [], sharedValue = null, browseKind = null, browsePath = '', selectedLog = 'console', selectedSettingsBoard = 0, storageValue = null;
+  let connectorLogData = null, connectorLogErrorMessage = '';
   let monitorSelection = '', monitorSignature = '';
   const monitorPicker = q('monitor-task');
   monitorPicker.onchange = () => { monitorSelection = monitorPicker.value; renderMonitor(snapshot); };
@@ -204,9 +205,11 @@ export function mountConnector(root, host) {
       first.focus();
     }
   }, true);
+  const syncConnectorLogVisibility = () => host.connectorLogVisible?.(!q('overview').hidden && selectedLog === 'connector_log');
   for (const page of ['overview', 'settings']) q(page + '-tab').onclick = () => {
     q('overview').hidden = page !== 'overview'; q('settings').hidden = page !== 'settings';q('connection-actions').hidden = page !== 'overview';
     q('settings-tab').setAttribute('aria-expanded', String(page === 'settings'));
+    syncConnectorLogVisibility();
     q(page === 'settings' ? 'overview-tab' : 'settings-tab').focus();
   };
   const chosen = () => (snapshot.boards || []).find(board => board.board_id === selected);
@@ -229,7 +232,7 @@ export function mountConnector(root, host) {
       button.onclick=()=>{change(key);container.children[values.findIndex(([k])=>k===key)]?.focus();};button.onkeydown=event=>{const index=values.findIndex(([k])=>k===key);const next=event.key==='ArrowRight'?(index+1)%values.length:event.key==='ArrowLeft'?(index+values.length-1)%values.length:event.key==='Home'?0:event.key==='End'?values.length-1:null;if(next!==null){event.preventDefault();change(values[next][0]);container.children[next].focus();}};return button;
     }));
   }
-  function logTabs(){tabs(q('log-tabs'),[['console','보드 콘솔'],['execution','TC 로그'],['connection','연결'],['errors','공통 오류']],selectedLog,key=>{selectedLog=key;logTabs();renderLog();});q('log-panel').setAttribute('aria-labelledby','log-tabs-tab-'+selectedLog);}
+  function logTabs(){tabs(q('log-tabs'),[['console','보드 콘솔'],['execution','TC 로그'],['connection','연결'],['errors','공통 오류'],['connector_log','커넥터 로그']],selectedLog,key=>{selectedLog=key;logTabs();renderLog();syncConnectorLogVisibility();});q('log-panel').setAttribute('aria-labelledby','log-tabs-tab-'+selectedLog);}
   logTabs();
   for (const id of ['search','errors-only']) q(id).addEventListener('input', renderLog);
   q('copy').onclick = async () => { try { const log = q('log'); await navigator.clipboard.writeText(log.value.slice(log.selectionStart,log.selectionEnd) || log.value); message('로그를 복사했습니다.'); } catch { message('자동 복사가 차단됐습니다. 로그에서 내용을 선택하고 Ctrl+C를 누르세요.', true); } };
@@ -283,9 +286,12 @@ export function mountConnector(root, host) {
     if(kind==='execution')lines=(snapshot.executions || []).filter(row=>!row.board_ids || row.board_ids.includes(selected)).map(row=>'['+row.id+' · '+row.state+']\n'+(row.stdout||'')+(row.stderr||''));
     if(kind==='connection')lines=connection;
     if(kind==='errors')lines=(snapshot.console?.errors || []).filter(row=>!row.board_id || row.board_id===selected).map(row=>JSON.stringify(row));
+    if(kind==='connector_log')lines=connectorLogData?.text ? [connectorLogData.text] : [];
     let text=lines.join('\n').slice(-65536);if(q('errors-only').checked)text=text.split('\n').filter(line=>/ERROR|PANIC|FAIL|GAP|UNKNOWN|오류/i.test(line)).join('\n');const needle=q('search').value.toLocaleLowerCase();if(needle)text=text.split('\n').filter(line=>line.toLocaleLowerCase().includes(needle)).join('\n');text=text.split('\n').slice(-1000).join('\n');
     const log=q('log');if(log.value!==text){const following=log.scrollTop+log.clientHeight>=log.scrollHeight-5,scroll=log.scrollTop,start=log.selectionStart,end=log.selectionEnd;log.value=text;log.setSelectionRange(Math.min(start,text.length),Math.min(end,text.length));log.scrollTop=following?log.scrollHeight:scroll;}
-    const meaning={console:'보드 UART 수신 · 부팅·시스템 출력',execution:'TC 프로그램 출력 · stdout/stderr',connection:'커넥터·서버 연결 이력',errors:'공통 서버에 전달된 오류 기록'}[kind];q('log-hint').textContent=meaning+(snapshot.stale||snapshot.console?.stale?' · 과거 수신 로그, 현재 상태 확인 필요':' · 최대 1,000줄 / 64 KiB');
+    const meaning={console:'보드 UART 수신 · 부팅·시스템 출력',execution:'TC 프로그램 출력 · stdout/stderr',connection:'커넥터·서버 연결 이력',errors:'공통 서버에 전달된 오류 기록',connector_log:'logs/connector.log 실시간 기록 · Host 3초 상태 조회 실패·회복 포함'}[kind];
+    const suffix=kind==='connector_log'?(connectorLogErrorMessage?' · 조회 실패: '+connectorLogErrorMessage:connectorLogData&&!connectorLogData.exists?' · 아직 기록된 파일 없음':connectorLogData?.truncated?' · 최근 최대 1,000줄 / 64 KiB만 표시':' · 최대 1,000줄 / 64 KiB'):(snapshot.stale||snapshot.console?.stale?' · 과거 수신 로그, 현재 상태 확인 필요':' · 최대 1,000줄 / 64 KiB');
+    q('log-hint').textContent=meaning+suffix;
   }
   function renderServer(){
     const setup=snapshot.connection_server||{},label=q('board-server');
@@ -455,5 +461,5 @@ export function mountConnector(root, host) {
   q('storage-form').onsubmit=event=>{event.preventDefault();if(storageValue)host.saveStorage({expected_revision:storageValue.revision,enabled:q('storage-enabled').checked,max_age_seconds:Math.round(Number(q('storage-days').value)*86400),max_bytes:Math.round(Number(q('storage-limit').value)*1024**3)});};
   q('preview-cleanup').onclick=()=>host.cleanup(true);q('apply-cleanup').onclick=()=>host.cleanup(false);
   function cleanup(value){const rows=[];for(const [name,report]of [['Linux',value],['Windows',value.connector_cleanup?.report||value.connector_cleanup]]){if(!report)continue;rows.push(name+' · '+(report.skipped_reason||report.reason||report.state||((report.dry_run?'정리 예정 ':'정리됨 ')+((report.dry_run?report.planned_bytes:report.deleted_bytes)||0)/1024**2+' MiB'))+(report.over_budget?' · 용량 한도 초과':'')+(report.batch_limited?' · 다음 주기에 계속 정리':'')+(report.measurement_complete===false?' · 일부 집계':''));}q('cleanup-report').textContent=rows.join('\n');}
-  return {render,settings,ports,shared,paths,storage,cleanup,message,preview(value){q('preview').hidden=!value;q('scenario-row').hidden=!value;},busy(value,form){pending=value;if(form)for(const input of q(form+'-form').querySelectorAll('input,select,textarea'))input.disabled=value;for(const id of ['load-storage','save-storage','preview-cleanup','apply-cleanup','save-shared','load-shared','refresh-ports','reload','cancel','scenario','browse-installer','browse-source','use-folder'])q(id).disabled=value;for(const button of root.querySelectorAll('[data-pick],#server-entries button'))button.disabled=value;if(!value && sharedValue?.offline_direct){q('tc-root').disabled=true;q('browse-source').disabled=true;}renderControls();renderMonitor(snapshot);},unavailable(text){snapshot={...snapshot,dashboard_url:'',fresh:false,stale:true,boards:(snapshot.boards||[]).map(board=>({...board,stale:true}))};render(snapshot);message(text,true,'status');}};
+  return {render,settings,ports,shared,paths,storage,cleanup,message,connectorLog(value){connectorLogData=value;connectorLogErrorMessage='';if(selectedLog==='connector_log')renderLog();},connectorLogError(text){connectorLogErrorMessage=text||'';if(selectedLog==='connector_log')renderLog();},preview(value){q('preview').hidden=!value;q('scenario-row').hidden=!value;},busy(value,form){pending=value;if(form)for(const input of q(form+'-form').querySelectorAll('input,select,textarea'))input.disabled=value;for(const id of ['load-storage','save-storage','preview-cleanup','apply-cleanup','save-shared','load-shared','refresh-ports','reload','cancel','scenario','browse-installer','browse-source','use-folder'])q(id).disabled=value;for(const button of root.querySelectorAll('[data-pick],#server-entries button'))button.disabled=value;if(!value && sharedValue?.offline_direct){q('tc-root').disabled=true;q('browse-source').disabled=true;}renderControls();renderMonitor(snapshot);},unavailable(text){snapshot={...snapshot,dashboard_url:'',fresh:false,stale:true,boards:(snapshot.boards||[]).map(board=>({...board,stale:true}))};render(snapshot);message(text,true,'status');}};
 }

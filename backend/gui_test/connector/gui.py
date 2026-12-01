@@ -125,11 +125,11 @@ class ConnectorWindow(QMainWindow):
         self.storage_panel = StorageSettingsPanel(self); form.addRow(self.storage_panel)
         self.save_button = QPushButton('장비 설정 저장'); self.cancel_button=QPushButton('변경 취소'); save_row=QWidget(); sv=QHBoxLayout(save_row); sv.setContentsMargins(0,0,0,0); sv.addWidget(self.save_button); sv.addWidget(self.cancel_button); form.addRow('', save_row)
         self.cancel_button.clicked.connect(lambda: self.load_settings(copy.deepcopy(self.profile)))
-        loghead = QHBoxLayout(); self.log_toggle = QPushButton('▸ 로그 보기'); self.log_toggle.setCheckable(True); loghead.addWidget(self.log_toggle); loghead.addStretch(); loghead.addWidget(self.paths_toggle); self.log_source = QTabBar(); [self.log_source.addTab(label) for label in ['보드 콘솔','TC 실행','연결','플러그인 오류']]; cv.addLayout(loghead)
+        loghead = QHBoxLayout(); self.log_toggle = QPushButton('▸ 로그 보기'); self.log_toggle.setCheckable(True); loghead.addWidget(self.log_toggle); loghead.addStretch(); loghead.addWidget(self.paths_toggle); self.log_source = QTabBar(); [self.log_source.addTab(label) for label in ['보드 콘솔','TC 실행','연결','플러그인 오류','커넥터 로그']]; cv.addLayout(loghead)
         self.log_panel = QWidget(); lp = QVBoxLayout(self.log_panel); lp.setContentsMargins(0, 0, 0, 0); lp.addWidget(self.log_source); filterrow = QHBoxLayout(); self.errors_only = QCheckBox('오류만'); self.search = QLineEdit(); self.search.setPlaceholderText('로그 검색'); self.copy = QPushButton('복사'); self.open_logs = QPushButton('로그 열기')
         for w in (self.errors_only, self.search, self.copy, self.open_logs): filterrow.addWidget(w)
         lp.addLayout(filterrow); self.log_text = QPlainTextEdit(); self.log_text.setReadOnly(True); self.log_text.setMaximumBlockCount(1000); self.log_text.setMinimumHeight(80); lp.addWidget(self.log_text); cv.addWidget(self.log_panel,1); self.log_panel.hide()
-        self.log_toggle.toggled.connect(self.toggle_logs); self.log_source.currentChanged.connect(self.render_logs); self.search.textChanged.connect(self.render_logs); self.errors_only.toggled.connect(self.render_logs)
+        self.log_toggle.toggled.connect(self.toggle_logs); self.log_source.currentChanged.connect(self._on_log_tab_changed); self.tabs.currentChanged.connect(lambda _: self.poll_connector_log() if self._connector_log_visible() else None); self.search.textChanged.connect(self.render_logs); self.errors_only.toggled.connect(self.render_logs)
         self.copy.clicked.connect(lambda: QApplication.clipboard().setText(redact(self.log_text.textCursor().selectedText() or self.log_text.toPlainText())))
         self.open_logs.clicked.connect(self.open_log_folder); self.dashboard_button.clicked.connect(self.open_dashboard)
         self.connect_button.clicked.connect(lambda: self.operation(adapter.connect)); self.disconnect_button.clicked.connect(lambda: self.connection_operation(adapter.disconnect))
@@ -137,6 +137,7 @@ class ConnectorWindow(QMainWindow):
         self.reconnect_ssh_button.clicked.connect(lambda: self.connection_operation(getattr(adapter, 'reconnect_ssh', lambda: {'reconnected': True})))
         self.refresh_button.clicked.connect(self.refresh_ports); self.save_button.clicked.connect(self.save_settings)
         self.connection_lines = []; self.last_connection_error=''; self.last_connection_state=''; self.error_repeats=0
+        self.connector_log_data = None; self.connector_log_pending = False
         self.operation(adapter.settings, self.load_settings); self.refresh_ports()
         self.timer = QTimer(self); self.timer.setInterval(1200); self.timer.timeout.connect(self.poll); self.timer.start(); self.poll()
         self.connect_button.setObjectName('primary')
@@ -194,8 +195,34 @@ class ConnectorWindow(QMainWindow):
             self.shared_panel.display_plugin_flash(dict(self.snapshot, fresh=False))
             self.set_plugin_light('UNKNOWN', '현재 상태 확인 필요')
             self.plugin_status.setText('플러그인 현재 상태 확인 필요 · 커넥터 응답 대기')
-        if self.pending: return
-        self.pending = True; self.operation(self.adapter.status, self.render, self.clear_dashboard_link)
+        if not self.pending:
+            self.pending = True; self.operation(self.adapter.status, self.render, self.clear_dashboard_link)
+        if self._connector_log_visible():
+            self.poll_connector_log()
+
+    def _connector_log_visible(self):
+        return (self.tabs.currentIndex() == 0
+                and not self.log_panel.isHidden()
+                and self.log_source.currentIndex() == 4)
+
+    def poll_connector_log(self):
+        reader = getattr(self.adapter, 'connector_log', None)
+        if not callable(reader) or self.connector_log_pending or not self._connector_log_visible():
+            return
+        self.connector_log_pending = True
+        task = Task(reader); self.tasks.add(task)
+        def finished(value):
+            self.connector_log_pending = False
+            self.connector_log_data = value
+            self.tasks.discard(task)
+            if self.log_source.currentIndex() == 4:
+                self.render_logs()
+        def failed(_):
+            self.connector_log_pending = False
+            self.tasks.discard(task)
+        task.signals.done.connect(finished)
+        task.signals.failed.connect(failed)
+        QThreadPool.globalInstance().start(task)
 
     def render(self, value):
         import datetime
@@ -354,13 +381,21 @@ class ConnectorWindow(QMainWindow):
         self.log_panel.setVisible(value); self.log_toggle.setText('▾ 로그 닫기' if value else '▸ 로그 보기')
         self.space.setVisible(not value)
         if value: self.paths_toggle.setChecked(False)
+        if self._connector_log_visible():
+            self.poll_connector_log()
         self.render_logs()
+    def _on_log_tab_changed(self, index):
+        if self._connector_log_visible():
+            self.poll_connector_log()
+        self.render_logs()
+
     def render_logs(self,*args):
         source = self.log_source.currentIndex(); value = self.snapshot
         if source == 0: lines = ['[' + row['board_id'] + ' · ' + row.get('phase','') + ' · ' + row.get('code','') + ']\n' + row.get('text','') for row in value.get('console',{}).get('boards',[]) if row['board_id']==self.selected_board()]
         elif source == 1: lines = ['[' + row['id'] + ' · ' + row['state'] + ']\n' + row.get('stdout','') + row.get('stderr','') for row in value.get('executions',[]) if not row.get('board_ids') or self.selected_board() in row['board_ids']]
         elif source == 2: lines = self.connection_lines
-        else: lines = [str(row) for row in value.get('console',{}).get('errors',[]) if not row.get('board_id') or row['board_id']==self.selected_board()]
+        elif source == 3: lines = [str(row) for row in value.get('console',{}).get('errors',[]) if not row.get('board_id') or row['board_id']==self.selected_board()]
+        else: lines = [self.connector_log_data.get('text', '')] if isinstance(self.connector_log_data, dict) else []
         text = redact('\n'.join(lines))[-65536:]
         if source==0 and value.get('console',{}).get('stale'): text='[과거 로그 · 연결 상태 확인 필요]\n'+text
         if self.errors_only.isChecked(): text='\n'.join(line for line in text.splitlines() if any(word in line.upper() for word in ('ERROR','PANIC','FAIL','GAP','UNKNOWN','오류')))

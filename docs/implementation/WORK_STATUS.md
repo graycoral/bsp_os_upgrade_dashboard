@@ -947,3 +947,7 @@ RQ-60/74/81 · T-302/310. 보존 브랜치의 개인 직결 플러그인 상태�
 ## 2026-11-30 · 플러그인 퓨징 정보의 출처
 
 대시보드 실행 런타임의 공통 설정이 플러그인 퓨징 정보로 보이는 문제를 재현했다. 개인 직결 Host가 받은 플러그인 보고를 대시보드와 Windows 웹·Qt에서 표시한다. DB 변경은 없다. [재현과 재시험](../testing/runs/20261130-plugin-flash-source.md)
+
+## 2026-12-01 · 보드 커넥터 UI 실시간 `logs/connector.log` 조회
+
+RQ-63/77 · T-329 · REG-0159. 웹·Qt 보드 커넥터 UI에 `커넥터 로그` 탭과 Manager 단독 조회 경로(`/connector-log`, `/ui/<instance>/api/connector-log`)를 구현했다. Host 3초 상태 조회의 연속 `STATUS_UNAVAILABLE` 횟수·시각과 `fresh=True` 회복(`STATUS_RECOVERED`)을 파일 기록과 일치시켰고, `fstat` 기반 64 KiB 경계 처리(온전한 줄 보존·부분 비밀줄 제거), 가시 탭 전용 비차단 폴링, 검색·오류 필터·복사·마스킹·COM/신호 보존을 로컬 Python 163 PASS(1 Windows-only SKIP) 및 `check_tail.py` 2 checks로 검증했다. Chromium 회귀 38건과 실제 Manager에서 브라우저까지 실패·회복 로그 전달을 확인했다. 회사 Windows·장비 인수는 미실행이다. [재현 및 시험](../testing/runs/20261201-connector-log-viewer.md)

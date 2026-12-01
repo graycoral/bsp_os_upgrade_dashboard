@@ -945,3 +945,87 @@ test('shared Monitor selects the Run owner, pins two scoped tabs and shows revok
   await expect(openButton).toBeDisabled();
   await expect(page.locator('#task-monitor-status')).toContainText('오프라인');
 });
+
+test('connector log tab streams STATUS_UNAVAILABLE, recovery and works during Host outage', async ({page}) => {
+  let hostDown = false;
+  let logRequests = 0;
+  let logText = [
+    '2026-12-01 11:00:00,000 INFO CONNECTOR_READY',
+    '2026-12-01 11:00:03,000 ERROR STATUS_UNAVAILABLE count=1 at=2026-12-01 11:00:03 Windows Host GET /v1/inventory: WinError 10054',
+    '2026-12-01 11:00:06,000 ERROR STATUS_UNAVAILABLE count=2 first=2026-12-01 11:00:03 at=2026-12-01 11:00:06 Windows Host GET /v1/inventory: WinError 10054',
+  ].join('\n');
+
+  await page.route('**/api/status', async route => {
+    const response = await route.fetch();
+    const original = await response.json();
+    if (!hostDown) return route.fulfill({response, json: original});
+    return route.fulfill({
+      response,
+      json: {
+        ...original,
+        state: 'ERROR',
+        fresh: false,
+        stale: true,
+        error: 'Windows Host GET /v1/inventory: WinError 10054',
+        stages: {...(original.stages || {}), local: 'READY', ssh: 'CONNECTED', overall: 'CONNECTED'},
+        boards: (original.boards || []).map((board: any) => ({...board, state: 'UNKNOWN', stale: true})),
+      },
+    });
+  });
+
+  await page.route('**/api/connector-log', async route => {
+    logRequests += 1;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        path: 'logs/connector.log',
+        exists: true,
+        text: logText,
+        truncated: false,
+        total_bytes: logText.length,
+        returned_bytes: logText.length,
+        line_count: logText.split('\n').length,
+        max_bytes: 65536,
+        max_lines: 1000,
+        updated_at: Date.now() / 1000,
+      }),
+    });
+  });
+
+  await page.locator('#connection-power').click();
+  hostDown = true;
+
+  // Host signal turns amber (unconfirmed); connector-log is NOT polled while on console tab
+  await expect(page.locator('[data-stage="local"] .status-indicator')).toHaveAttribute('data-tone', 'amber', {timeout: 8000});
+  expect(logRequests).toBe(0);
+
+  const tab = page.getByRole('tab', {name: '커넥터 로그', exact: true});
+  await tab.click();
+  await expect(page.locator('#log-panel')).toHaveAttribute('aria-labelledby', 'log-tabs-tab-connector_log');
+  await expect(page.locator('#log')).toHaveValue(/STATUS_UNAVAILABLE count=2 first=2026-12-01 11:00:03/);
+  await expect(page.locator('#log-hint')).toContainText('logs/connector.log 실시간 기록');
+  expect(logRequests).toBeGreaterThan(0);
+
+  // Real-time update appends recovery entry while staying on tab
+  hostDown = false;
+  logText += '\n2026-12-01 11:00:09,000 INFO STATUS_RECOVERED count=2 first=2026-12-01 11:00:03 at=2026-12-01 11:00:09 state=CONNECTED';
+  await expect(page.locator('#log')).toHaveValue(/STATUS_RECOVERED count=2/, {timeout: 8000});
+  await expect(page.locator('[data-stage="local"] .status-indicator')).toHaveAttribute('data-tone', 'green', {timeout: 8000});
+
+  // Error filter & search work on connector.log
+  await page.locator('#errors-only').check();
+  await expect(page.locator('#log')).toHaveValue(/STATUS_UNAVAILABLE count=2/);
+  await expect(page.locator('#log')).not.toHaveValue(/STATUS_RECOVERED/);
+
+  await page.locator('#errors-only').uncheck();
+  await page.locator('#search').fill('RECOVERED');
+  await expect(page.locator('#log')).toHaveValue(/STATUS_RECOVERED count=2/);
+  await expect(page.locator('#log')).not.toHaveValue(/STATUS_UNAVAILABLE/);
+
+  // Leaving the tab stops polling /api/connector-log
+  await page.getByRole('tab', {name: '보드 콘솔', exact: true}).click();
+  const countAfterLeave = logRequests;
+  await page.waitForTimeout(1600);
+  expect(logRequests).toBe(countAfterLeave);
+});

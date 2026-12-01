@@ -1,13 +1,13 @@
 // Host owns authentication, API calls and polling; the reusable view never fetches.
 import {mountConnector} from './view.mjs';
 let sharedSource = null, statusSequence = 0;
-let csrf = '', stopped = false, polling = false, command = false, freshUntil = 0;
+let csrf = '', stopped = false, polling = false, connectorLogPolling = false, connectorLogActive = false, connectorLogTimer = null, command = false, freshUntil = 0;
 const base = location.pathname.replace(/\/$/, '');
 const ticket = new URLSearchParams(location.hash.slice(1)).get('ticket');
 history.replaceState(null, '', location.pathname);
 const api = async (path, body) => {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), path === '/api/status' ? 5000 : path === '/api/pick' ? 185000 : path === '/api/open-task-monitor' ? 25000 : 15000);
+  const timeout = setTimeout(() => controller.abort(), (path === '/api/status' || path === '/api/connector-log') ? 5000 : path === '/api/pick' ? 185000 : path === '/api/open-task-monitor' ? 25000 : 15000);
   try {
     const response = await fetch(base + path, {method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', signal:controller.signal,
       headers: body === undefined ? {} : {'Content-Type': 'application/json', 'X-Connector-CSRF': csrf},
@@ -94,6 +94,7 @@ const view = mountConnector(document.getElementById('app'), {
     const value = await api('/api/server-paths', {kind, path});
     if (source === sharedSource) view.paths(value);
   }),
+  connectorLogVisible: active => setConnectorLogActive(active),
 });
 function showStatus(value) {
   const checked = Number(value.last_checked_at);
@@ -115,6 +116,35 @@ async function refresh(afterAction = false) {
   } finally {
     if (sequence === statusSequence) polling = false;
   }
+}
+async function refreshConnectorLog() {
+  if (connectorLogPolling || stopped || !connectorLogActive) return;
+  connectorLogPolling = true;
+  try {
+    const value = await api('/api/connector-log');
+    if (connectorLogActive) view.connectorLog(value);
+  } catch (error) {
+    if (error.status === 401) stopped = true;
+    else if (connectorLogActive) view.connectorLogError(error.message);
+  } finally {
+    connectorLogPolling = false;
+  }
+}
+async function pollConnectorLog() {
+  if (connectorLogTimer) { clearTimeout(connectorLogTimer); connectorLogTimer = null; }
+  if (!connectorLogActive || stopped) return;
+  await refreshConnectorLog();
+  if (connectorLogActive && !stopped) connectorLogTimer = setTimeout(pollConnectorLog, document.hidden ? 4000 : 1200);
+}
+function setConnectorLogActive(active) {
+  const next = Boolean(active);
+  if (connectorLogActive === next) return;
+  connectorLogActive = next;
+  if (!next) {
+    if (connectorLogTimer) { clearTimeout(connectorLogTimer); connectorLogTimer = null; }
+    return;
+  }
+  if (!stopped) pollConnectorLog();
 }
 async function poll() {
   await refresh();
